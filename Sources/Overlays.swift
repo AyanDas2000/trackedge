@@ -865,7 +865,8 @@ final class MacCapsuleHUD: FloatingPanel {
         body.level = CGFloat(max(0, min(1, level)))
         body.needsDisplay = true
         let menuBar = max(screen.frame.maxY - screen.visibleFrame.maxY, NSStatusBar.system.thickness)
-        let x = body.glass ? screen.frame.maxX - 305 - 10 : (screen.frame.midX - 152.5).rounded()
+        // Top right, under the menu bar's sound icon, where macOS shows its own.
+        let x = screen.frame.maxX - 305 - 10
         let origin = NSPoint(x: x, y: screen.frame.maxY - menuBar - 9 - 65)
         hideWork?.cancel()
         if !isVisible || frame.origin != origin {
@@ -948,7 +949,7 @@ final class GlassModuleHUD: FloatingPanel {
         body.level = CGFloat(max(0, min(1, level))); body.dimmed = dimmed
         body.needsDisplay = true
         let menuBar = max(screen.frame.maxY - screen.visibleFrame.maxY, NSStatusBar.system.thickness)
-        let origin = NSPoint(x: (screen.frame.midX - Self.size.width / 2).rounded(),
+        let origin = NSPoint(x: screen.frame.maxX - Self.size.width - 10,
                              y: screen.frame.maxY - menuBar - 9 - Self.size.height)
         hideWork?.cancel()
         if !isVisible || frame.origin != origin {

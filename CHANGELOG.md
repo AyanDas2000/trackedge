@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Every pop-up style now appears top right, where Golden Gate shows its own volume pop-up, so volume, brightness and keyboard light all appear in one place.
 - The glass capsule now matches macOS's own: clear glass, no window shadow (it showed as a dark ring over light wallpapers), placed top right under the menu bar. Frosted and Solid add a hairline edge; the switcher keeps its regular glass.
 - `--glass-shots` can use a plain white backdrop (TE_BACKDROP=white) to check glass over light backgrounds.
 - Quick swipe on the windows edge: a fast swipe right goes straight to your latest app, however far it travels, with no strip flashing up; a fast swipe left goes to your last tab. A long, straight run along an edge now engages even when it is quicker than "Hold before it starts", which used to swallow quick swipes.
