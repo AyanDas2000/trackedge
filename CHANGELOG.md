@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The switcher strip is app-first: one card per app, from every Space. Rest on an app (250 ms, adjustable) and its tabs or windows open right after it; leave that app either way and they fold up. Resting at the end of the pad keeps scrolling.
+- Seeking follows the screen under the pointer: the player whose window is on top there, in front or not. The TV app and QuickTime now seek exactly; IINA, VLC, Infuse, mpv and others get their own arrow keys, sent straight to them.
 - Volume, brightness (built-in screen) and keyboard light now go through the Mac's own keys in quarter steps, so macOS shows its own pop-up. TrackEdge's pop-up is only used where macOS has none (external monitors over DDC) or when "TrackEdge colours" is picked.
 - Fixed: the pointer could lag by seconds. The pointer filter ran on the main thread, which waited on browsers answering tab questions. It now has its own thread, and browsers are asked in the background.
 - The input filter restarts itself if macOS drops it, and logs its state to ~/Library/Logs/TrackEdge.log.

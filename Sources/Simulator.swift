@@ -49,6 +49,22 @@ enum Simulator {
                     frame(n[0] + (n[2] - n[0]) * f, n[1] + (n[3] - n[1]) * f, true)
                 }
                 frame(0, 0, false)
+            case "path" where n.count >= 5 && (n.count - 2) % 3 == 0:
+                // path x0 y0  x1 y1 t1  x2 y2 t2 …: one finger, no lift until the end.
+                var (x, y) = (n[0], n[1])
+                frame(x, y, true)
+                var k = 2
+                while k + 2 < n.count {
+                    let (tx, ty, dur) = (n[k], n[k + 1], n[k + 2])
+                    let steps = max(1, Int(dur * 120))
+                    for i in 1...steps {
+                        let f = Float(i) / Float(steps)
+                        frame(x + (tx - x) * f, y + (ty - y) * f, true)
+                    }
+                    (x, y) = (tx, ty)
+                    k += 3
+                }
+                frame(0, 0, false)
             case "tap" where n.count == 2:
                 for _ in 0..<8 { frame(n[0], n[1], true) }
                 frame(0, 0, false)

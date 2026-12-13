@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/switcher.png" width="720" alt="The switcher strip: windows and browser tabs grouped by app">
+  <img src="docs/switcher-open.png" width="720" alt="The switcher strip: one card per app, Safari opened into its tabs">
 </p>
 
 ---
@@ -76,7 +76,7 @@ Requirements: macOS 14 or later, Apple Silicon or Intel, a built-in Force Touch 
 | Permission | Needed for | Without it |
 |---|---|---|
 | **Accessibility** (System Settings › Privacy & Security › Accessibility) | Switching to a specific window, scrolling in the switcher, the typing guard, ⌥Tab, ⌃⌥⌘T, swallowing edge tap-clicks, music keys | Volume, brightness and keyboard light still work |
-| **Automation** for your browser (asked once per browser), and for Spotify or Music | Tabs in the switcher, returning to the last tab, spotting a video site, exact seeking in Spotify and Music | Windows only; seeking falls back to 5-second steps |
+| **Automation** for your browser (asked once per browser), and for Spotify, Music, TV or QuickTime | Tabs in the switcher, returning to the last tab, spotting a video site, exact seeking in those players | Windows only; seeking falls back to 5-second steps |
 
 TrackEdge asks for Accessibility once. If you allowed it earlier and macOS keeps saying it isn't allowed (this happens after an update replaces the app), open the Accessibility list, select TrackEdge, remove it with **−**, then add it again with **+**.
 

@@ -64,8 +64,23 @@ enum Previews {
             switcher.present(items: items, selected: sel, on: screen, footer: "Slide to choose · lift to switch · slide back to cancel")
             save(panel: switcher, "\(dir)/switcher-\(sel).png")
         }
-        switcher.present(items: items, selected: 1, on: screen, footer: "Slide to choose · lift to switch · slide back to cancel")
+        // The app-first strip: cards only, then Safari opened after a rest.
+        func card(_ i: NSImage, _ name: String, _ sub: String, _ g: String) -> SwitchItem {
+            SwitchItem(icon: i, title: name, subtitle: sub, activate: {}, group: g, groupLabel: "")
+        }
+        func t2(_ t: String, _ site: String) -> SwitchItem {
+            SwitchItem(icon: safari, title: t, subtitle: "Safari · \(site)", activate: {}, group: "s-tabs", groupLabel: "Safari tabs", site: site)
+        }
+        let cards = [card(notes, "Notes", "Trip plan", "n"), card(safari, "Safari", "5 tabs · rest here to open", "s"),
+                     card(mail, "Mail", "Inbox", "m"), card(finder, "Finder", "Downloads", "f"), card(music, "Music", "Focus mix", "u")]
+        let footer = "Slide to choose · rest on an app for its tabs · lift to switch · slide off to cancel"
+        switcher.present(items: cards, selected: 1, on: screen, footer: footer)
         save(panel: switcher, "\(dir)/switcher.png")
+        let open = [cards[0], cards[1], t2("Pull request #42 · trackedge", "github.com"), t2("Swift Forums: event taps", "forums.swift.org"),
+                    t2("Weather this week", "weather.com"), t2("Design notes", "figma.com"), t2("Docs: NSPanel", "developer.apple.com"),
+                    cards[2], cards[3], cards[4]]
+        switcher.present(items: open, selected: 3, on: screen, footer: footer)
+        save(panel: switcher, "\(dir)/switcher-open.png")
 
         for step in OnboardingModel.Step.allCases {
             OnboardingModel.shared.step = step

@@ -25,6 +25,8 @@ final class EdgeController {
     private var fingerOnPad = false
     private var edgeTouch = false
     private var edgeSlide = false
+    private var lastTouch: (x: Float, y: Float)?
+    private var activeEdgeForTouch: Edge?
 
     // Cached on the main thread for the framework thread to read.
     private var frontmostBundle: String?
@@ -55,6 +57,14 @@ final class EdgeController {
         switcher.tick = { [weak self] in self?.haptic(.detent) }
         input.switcher = switcher
         switcher.startBackgroundRefresh()
+        switcher.onExpand = { [weak self] in self?.haptic(.engage) }
+        switcher.fingerAlong = { [weak self] in
+            guard let self else { return nil }
+            return self.lock.withLock {
+                guard let p = self.lastTouch, let e = self.activeEdgeForTouch else { return nil }
+                return e.isVertical ? p.y : p.x
+            }
+        }
         // Have the player bridge ready before the finger lands on a media app.
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
@@ -221,12 +231,13 @@ final class EdgeController {
             let now = ProcessInfo.processInfo.systemUptime
             fingerOnPad = touches.contains { $0.isTouching }
             edgeTouch = recognizers.values.contains { $0.isEngaged }
+            lastTouch = touches.first { $0.isTouching }.map { ($0.x, $0.y) }
             edgeSlide = recognizers.values.contains { $0.isSliding }
             for e in ev {
                 switch e {
                 case .tap: lastSingleTapUptime = now
                 case .doubleTap, .cornerDoubleTap: lastDoubleTapUptime = now
-                case .began: gestureActive = true
+                case let .began(edge, _): gestureActive = true; activeEdgeForTouch = edge
                 case .ended, .cancelled: gestureActive = false; lastGestureEndUptime = now
                 default: break
                 }
@@ -382,7 +393,7 @@ final class EdgeController {
             let want = Int((seekKeySeconds / 5).rounded(.towardZero))
             while seekKeyPresses != want {
                 let forward = want > seekKeyPresses
-                MediaSeek.pressArrow(forward: forward)
+                MediaSeek.pressArrow(forward: forward, pid: MediaSeek.pid(of: t))
                 seekKeyPresses += forward ? 1 : -1
                 haptic(.detent)
             }
@@ -470,6 +481,7 @@ final class EdgeController {
         switch a {
         case .windows, .apps:
             flickAccum += delta
+            if scrubbing { switcher.fingerMoved(delta) }
             // Right: walk back through windows (one step per 0.09 of travel).
             // Left on the windows edge: previous browser tab, once per slide.
             if flickAccum > 0.06 || scrubbing {

@@ -477,6 +477,7 @@ struct BacklightPage: View {
 
 struct WindowsPage: View {
     @AppStorage(Key.tabsOnFlickLeft) var tabs = true
+    @AppStorage(Key.tabsDwell) var dwell = 250
     @AppStorage(Key.windowSwitcherKey) var key = "off"
 
     /// Other window switchers that may already own a keyboard shortcut.
@@ -491,11 +492,14 @@ struct WindowsPage: View {
             Section { PageHeader(page: .windows, text: "Go back and forth between the two things you use most: windows, or tabs in your browser.") }
             Section("Gestures on the switching edge") {
                 GestureRow(gesture: "Flick right", result: "Back to the window you just left. Flick again to return: a one-move toggle.")
-                GestureRow(gesture: "Slide right and hold", result: "Walk back through older windows. A pill shows where you'll land; lift to switch.")
+                GestureRow(gesture: "Slide right", result: "A strip of your apps, every Space, most recent first. Lift to switch; slide off the edge to cancel.")
+                GestureRow(gesture: "Rest on an app", result: "Its tabs (or windows) open right after it. Slide on through them; leave the app either way and they fold up.")
+                GestureRow(gesture: "Rest at the end of the pad", result: "Keeps scrolling, faster the longer you rest, until the list runs out.")
                 GestureRow(gesture: "Flick left", result: tabs ? "Back to the tab you just left (Brave, Chrome, Edge, Safari). Other apps: last window." : "Last window.")
                 GestureRow(gesture: "Double-tap", result: "All windows, newest first. Scroll to choose, pause to switch.")
             }
             Section("Tabs") {
+                LabeledSlider(title: "Rest on an app this long to open its tabs", value: $dwell, range: 150...700, unit: " ms", step: 50)
                 Toggle("Flick left switches to the last browser tab", isOn: $tabs)
                 Text("macOS asks once per browser to let TrackEdge read the current tab. It is only asked while that browser is in front.")
                     .font(.caption).foregroundStyle(.secondary)

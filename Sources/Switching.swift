@@ -466,8 +466,6 @@ final class Switcher {
     var tick: () -> Void = {}
 
     // Scrub: a slide along the edge walks through the strip; lift switches.
-    private var scrubItems: [SwitchItem] = []
-    private var scrubIndex = 0
     private var scrubStart: TimeInterval = 0
     private var stripShown = false
     private var scrubMode: Mode = .windows
@@ -575,62 +573,224 @@ final class Switcher {
         }
     }
 
+    // App-first strip: one card per app. Resting on a card opens its tabs (or
+    // windows) right after it; leaving that app, either way, folds them up.
+    private struct AppGroup { let pid: pid_t; let card: SwitchItem; let children: [SwitchItem] }
+    private var groups: [AppGroup] = []
+    private var expanded: Int?
+    private var map: [(group: Int, child: Int?)] = []
+    private var cursor = 0
+    private var lastSteps = 0
+    private var lastCursorChange: TimeInterval = 0
+    private var lastFingerMove: TimeInterval = 0
+    private var lastDirection = 0
+    private var autoNext: TimeInterval = 0
+    private var autoCount = 0
+    private var scrubTimer: Timer?
+    /// Where the finger is along the switching edge, 0...1 (set by the controller).
+    var fingerAlong: () -> Float? = { nil }
+    var onExpand: () -> Void = {}
+
+    private var visibleItems: [SwitchItem] {
+        map.map { m in m.child.map { groups[m.group].children[$0] } ?? groups[m.group].card }
+    }
+
+    private func buildGroups(_ mode: Mode) -> [AppGroup] {
+        if mode == .apps {
+            return recent.apps.map { AppGroup(pid: $0.processIdentifier, card: RecentApps.item($0), children: []) }
+        }
+        let windows = Windows.ordered(includeMinimized: false)
+        let browserWindows = tabs.cachedWindows
+        var byApp: [pid_t: [Windows.Info]] = [:]
+        var firstSeen: [pid_t] = []
+        for w in windows {
+            if byApp[w.pid] == nil { firstSeen.append(w.pid) }
+            byApp[w.pid, default: []].append(w)
+        }
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        var order: [pid_t] = []
+        for pid in ([front].compactMap { $0 } + recent.order + firstSeen) where byApp[pid] != nil && !order.contains(pid) {
+            order.append(pid)
+        }
+        return order.map { pid in
+            let wins = byApp[pid]!
+            let app = wins[0].app
+            let bundle = app.bundleIdentifier ?? ""
+            let name = app.localizedName ?? "App"
+            var children: [SwitchItem] = []
+            let theirs = browserWindows.filter { $0.bundle == bundle && !$0.tabs.isEmpty }
+            if BrowserTabs.supports(bundle) && !theirs.isEmpty {
+                for bw in theirs {
+                    let active = min(max(bw.activeIndex - 1, 0), bw.tabs.count - 1)
+                    for i in [active] + bw.tabs.indices.filter({ $0 != active }) {
+                        let t = bw.tabs[i]
+                        let domain = BrowserTabs.domain(t.url)
+                        children.append(SwitchItem(icon: app.icon ?? NSImage(), title: t.title.isEmpty ? domain : t.title,
+                                                   subtitle: "\(name) · \(domain)",
+                                                   activate: { BrowserTabs.show(bundle: bundle, windowID: bw.windowID, index: i + 1) },
+                                                   group: "a\(pid)-tabs", groupLabel: "\(name) tabs", site: domain))
+                    }
+                }
+            } else if wins.count > 1 {
+                children = wins.map(Windows.item).map { var it = $0; it.group = "a\(pid)-tabs"; it.groupLabel = "\(name) windows"; return it }
+            }
+            let tabsCount = children.filter { $0.site != nil }.count
+            let sub = tabsCount > 0 ? "\(tabsCount) tabs · rest here to open" : children.count > 1 ? "\(children.count) windows · rest here to open" : wins[0].title
+            let card = SwitchItem(icon: app.icon ?? NSImage(), title: name, subtitle: sub,
+                                  activate: { Windows.item(wins[0]).activate() }, group: "a\(pid)", groupLabel: "")
+            return AppGroup(pid: pid, card: card, children: children.count > 1 ? children : [])
+        }
+    }
+
+    private func rebuildMap() {
+        map = []
+        for g in groups.indices {
+            map.append((g, nil))
+            if expanded == g { for c in groups[g].children.indices { map.append((g, c)) } }
+        }
+    }
+
+    private func present() {
+        panel.present(items: visibleItems, selected: cursor, on: Displays.screenUnderCursor,
+                      footer: "Slide to choose · rest on an app for its tabs · lift to switch · slide off to cancel")
+    }
+
     func beginScrub(_ mode: Mode) {
         scrubMode = mode
-        scrubItems = items(mode, includeMinimized: false)
-        scrubIndex = 0
-        scrubStart = ProcessInfo.processInfo.systemUptime
+        groups = buildGroups(mode)
+        expanded = nil
+        rebuildMap()
+        cursor = 0
+        lastSteps = 0
+        autoCount = 0
+        lastDirection = 0
+        let now = ProcessInfo.processInfo.systemUptime
+        scrubStart = now
+        lastCursorChange = now
+        lastFingerMove = now
         stripShown = false
+        if Prefs.d.bool(forKey: Key.allowSimulation) {
+            simLog("strip begin apps \(groups.map { "\($0.card.title)(\($0.children.count))" }.joined(separator: " "))")
+        }
+        scrubTimer?.invalidate()
+        scrubTimer = Timer.scheduledTimer(withTimeInterval: 0.03, repeats: true) { [weak self] _ in self?.scrubTick() }
+        RunLoop.main.add(scrubTimer!, forMode: .common)
         // Tab lists may still be on their way: fold them in when they land.
         if mode == .windows {
             tabs.refreshAll { [weak self] in
-                guard let self, !self.scrubItems.isEmpty else { return }
-                let current = self.scrubItems[self.scrubIndex].group
-                self.scrubItems = self.items(.windows, includeMinimized: false)
-                self.scrubIndex = min(self.scrubItems.firstIndex { $0.group == current } ?? self.scrubIndex,
-                                      self.scrubItems.count - 1)
-                if self.stripShown {
-                    self.panel.present(items: self.scrubItems, selected: self.scrubIndex, on: Displays.screenUnderCursor,
-                                       footer: "Slide to choose · lift to switch · slide back to cancel")
-                }
+                guard let self, !self.groups.isEmpty else { return }
+                let at: (group: Int, child: Int?) = self.map.indices.contains(self.cursor) ? self.map[self.cursor] : (0, nil)
+                let pid = self.groups[at.group].pid
+                let expandedPid = self.expanded.map { self.groups[$0].pid }
+                self.groups = self.buildGroups(.windows)
+                self.expanded = expandedPid.flatMap { p in self.groups.firstIndex { $0.pid == p } }
+                if let e = self.expanded, self.groups[e].children.isEmpty { self.expanded = nil }
+                self.rebuildMap()
+                let g = self.groups.firstIndex { $0.pid == pid } ?? 0
+                self.cursor = self.map.firstIndex { $0.group == g && ($0.child == at.child || $0.child == nil) } ?? 0
+                if self.stripShown { self.present() }
             }
         }
     }
 
-    /// steps: position in the strip (0 = where you are, 1 = the previous window…).
+    /// The finger moved along the edge (pad widths): resets the rest timer.
+    func fingerMoved(_ delta: Float) {
+        if abs(delta) > 0.0012 { lastFingerMove = ProcessInfo.processInfo.systemUptime }
+        if delta != 0 { lastDirection = delta > 0 ? 1 : -1 }
+    }
+
+    /// steps: how far the finger has travelled, in strip steps.
     func scrub(to steps: Int) {
-        guard scrubItems.count > 1 else { return }
-        let i = min(max(steps, 0), scrubItems.count - 1)
-        if i != scrubIndex {
+        let d = steps - lastSteps
+        lastSteps = steps
+        if d != 0 { move(by: d) }
+    }
+
+    private func move(by d: Int) {
+        guard map.count > 1 || expanded != nil || groups.count > 1 else { return }
+        for _ in 0..<abs(d) {
+            let next = min(max(cursor + (d > 0 ? 1 : -1), 0), map.count - 1)
+            guard next != cursor else { break }
+            let m = map[next]
+            if let e = expanded, m.group != e {
+                // Left the open app: fold its tabs up and land on the next card.
+                if Prefs.d.bool(forKey: Key.allowSimulation) { simLog("strip fold \(groups[e].card.title)") }
+                expanded = nil
+                rebuildMap()
+                cursor = map.firstIndex { $0.group == m.group && $0.child == nil } ?? 0
+                if stripShown { present() }
+            } else {
+                cursor = next
+                if stripShown { panel.select(cursor) }
+            }
             tick()
-            scrubIndex = i
+            lastCursorChange = ProcessInfo.processInfo.systemUptime
         }
+        showStripIfDue()
+    }
+
+    private func showStripIfDue() {
         // A quick flick never flashes the strip; a deliberate slide shows it.
         let held = ProcessInfo.processInfo.systemUptime - scrubStart > 0.22
-        if !stripShown && (scrubIndex >= 2 || (held && scrubIndex >= 1)) {
+        if !stripShown && (cursor >= 2 || (held && cursor >= 1) || expanded != nil) {
             stripShown = true
             pill.hide(after: 0)
-            panel.present(items: scrubItems, selected: scrubIndex, on: Displays.screenUnderCursor,
-                          footer: "Slide to choose · lift to switch · slide back to cancel")
-        } else if stripShown {
-            panel.select(scrubIndex)
+            present()
+        }
+    }
+
+    private func scrubTick() {
+        guard !groups.isEmpty, map.indices.contains(cursor) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        // Resting at either end of the edge keeps scrolling, faster the longer it rests.
+        if let x = fingerAlong(), (x >= 0.93 && lastDirection > 0) || (x <= 0.07 && lastDirection < 0) {
+            if now >= autoNext {
+                move(by: lastDirection)
+                autoCount += 1
+                autoNext = now + max(0.07, 0.26 - Double(autoCount) * 0.025)
+            }
+            return
+        }
+        autoCount = 0
+        autoNext = 0
+        // Resting on an app card opens its tabs.
+        let dwell = Double(Prefs.d.integer(forKey: Key.tabsDwell)) / 1000
+        let m = map[cursor]
+        if expanded == nil, m.child == nil, !groups[m.group].children.isEmpty,
+           (cursor > 0 || now - scrubStart > 0.25),
+           now - lastFingerMove >= dwell, now - lastCursorChange >= dwell {
+            expanded = m.group
+            if Prefs.d.bool(forKey: Key.allowSimulation) { simLog("strip open \(groups[m.group].card.title) \(groups[m.group].children.count)") }
+            rebuildMap()
+            cursor = map.firstIndex { $0.group == m.group && $0.child == nil } ?? cursor
+            onExpand()
+            if stripShown { present() } else { showStripIfDue() }
         }
     }
 
     func endScrub() {
-        defer { scrubItems = []; stripShown = false }
-        let wasShown = stripShown
-        panel.dismiss()
-        guard scrubItems.indices.contains(scrubIndex), scrubIndex > 0 else { return }
-        let item = scrubItems[scrubIndex]
+        if Prefs.d.bool(forKey: Key.allowSimulation) {
+            let at = map.indices.contains(cursor) ? visibleItems[cursor] : nil
+            simLog("strip end cursor \(cursor) shown \(stripShown) on \(at.map { $0.site != nil ? "tab" : ($0.groupLabel.isEmpty ? "app " + $0.title : "window") } ?? "-")")
+        }
+        let shown = stripShown
+        let item: SwitchItem? = map.indices.contains(cursor) && cursor > 0 ? visibleItems[cursor] : nil
+        clearScrub()
+        guard let item else { return }
         item.activate()
-        if !wasShown {
+        if !shown {
             pill.show(item, position: nil, total: nil, on: Displays.screenUnderCursor, hint: item.subtitle)
             pill.hide(after: 0.8)
         }
     }
 
-    func cancelScrub() { scrubItems = []; stripShown = false; pill.hide(after: 0); panel.dismiss() }
+    func cancelScrub() { clearScrub(); pill.hide(after: 0) }
+
+    private func clearScrub() {
+        scrubTimer?.invalidate(); scrubTimer = nil
+        groups = []; map = []; expanded = nil; stripShown = false
+        panel.dismiss()
+    }
 
     /// Previous tab in the browser in front; falls back to the previous window.
     func previousTab() {

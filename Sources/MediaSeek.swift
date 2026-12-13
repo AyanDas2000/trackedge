@@ -9,39 +9,86 @@ import AppKit
 
 enum MediaTarget: Equatable {
     case player(bundle: String, name: String)          // Spotify, Music: exact
-    case web(bundle: String, safari: Bool, site: String) // a video in a browser tab
-    case keys(name: String)                             // ← / → of the player in front
+    case web(bundle: String, safari: Bool, site: String, pid: pid_t) // a video in a browser tab
+    case keys(name: String, pid: pid_t)                 // ← / → of that player
 
     var name: String {
         switch self {
         case let .player(_, n): return n
-        case let .web(_, _, site): return site
-        case let .keys(n): return n
+        case let .web(_, _, site, _): return site
+        case let .keys(n, _): return n
         }
     }
 }
 
 enum MediaSeek {
-    static let players: [String: String] = ["com.spotify.client": "Spotify", "com.apple.Music": "Music"]
+    /// Players that tell and take an exact position over scripting.
+    static let players: [String: String] = [
+        "com.spotify.client": "Spotify", "com.apple.Music": "Music", "com.apple.TV": "TV",
+        "com.apple.QuickTimePlayerX": "QuickTime Player",
+    ]
+    /// The scripting flavour of each exact player.
+    static func kind(_ bundle: String) -> String {
+        switch bundle {
+        case "com.spotify.client": return "spotify"
+        case "com.apple.QuickTimePlayerX": return "quicktime"
+        default: return "music"                                   // Music and TV share one dictionary
+        }
+    }
+    /// Players that seek with their ← / → keys.
     static let keyPlayers: [String: String] = [
-        "com.apple.QuickTimePlayerX": "QuickTime Player", "com.colliderli.iina": "IINA",
-        "org.videolan.vlc": "VLC", "com.apple.TV": "TV", "com.apple.podcasts": "Podcasts",
+        "com.colliderli.iina": "IINA", "org.videolan.vlc": "VLC", "com.apple.podcasts": "Podcasts",
+        "com.firecore.infuse": "Infuse", "io.mpv": "mpv", "com.movist.MovistPro": "Movist",
+        "com.Eltima.ElmediaPlayer": "Elmedia", "tv.plex.desktop": "Plex", "com.apple.FinalCut": "Final Cut Pro",
     ]
     /// Sites with a main video or audio player.
     static let mediaSites = ["youtube.com", "youtu.be", "music.youtube.com", "netflix.com", "vimeo.com",
                              "twitch.tv", "primevideo.com", "hotstar.com", "jiocinema.com", "disneyplus.com",
                              "soundcloud.com", "open.spotify.com", "dailymotion.com", "coursera.org", "udemy.com"]
 
-    /// What the seek edge drives right now: only an app that is in front.
+    /// The app whose window is on top on the screen under the pointer, if any.
+    static func topAppOnPointerScreen() -> NSRunningApplication? {
+        let screen = Displays.screenUnderCursor
+        guard let primary = NSScreen.screens.first else { return nil }
+        // Screen rectangle in window-list coordinates (origin top-left of the main display).
+        let f = screen.frame
+        let rect = CGRect(x: f.minX, y: primary.frame.maxY - f.maxY, width: f.width, height: f.height)
+        let me = NSRunningApplication.current.processIdentifier
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] else { return nil }
+        for w in list {
+            guard (w[kCGWindowLayer as String] as? Int) == 0,
+                  let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != me,
+                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.1,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat],
+                  (b["Width"] ?? 0) >= 200, (b["Height"] ?? 0) >= 150 else { continue }
+            let center = CGPoint(x: (b["X"] ?? 0) + (b["Width"] ?? 0) / 2, y: (b["Y"] ?? 0) + (b["Height"] ?? 0) / 2)
+            guard rect.contains(center),
+                  let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular else { continue }
+            return app
+        }
+        return nil
+    }
+
+    /// What the seek edge drives right now: the player whose window is on top
+    /// of the screen the pointer is on (it doesn't have to be the app in front).
     static func target(tabs: BrowserTabs) -> MediaTarget? {
         guard Prefs.d.bool(forKey: Key.seekWhenPlaying),
-              let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier else { return nil }
+              let app = topAppOnPointerScreen() ?? NSWorkspace.shared.frontmostApplication,
+              let id = app.bundleIdentifier else { return nil }
         if let name = players[id] { return .player(bundle: id, name: name) }
-        if let name = keyPlayers[id] { return .keys(name: name) }
-        if BrowserTabs.supports(id), let url = tabs.frontURL(id) {
+        if let name = keyPlayers[id] { return .keys(name: name, pid: app.processIdentifier) }
+        if BrowserTabs.supports(id) {
+            let isFront = NSWorkspace.shared.frontmostApplication == app
+            let url = (isFront ? tabs.frontURL(id) : nil)
+                ?? tabs.cachedWindows.first { $0.bundle == id }.flatMap { w in
+                    w.tabs.indices.contains(w.activeIndex - 1) ? w.tabs[w.activeIndex - 1].url : nil }
+            if !isFront { tabs.refreshAll() }
+            guard let url else { return nil }
             let host = BrowserTabs.domain(url)
             if mediaSites.contains(where: { host == $0 || host.hasSuffix("." + $0) }) || isTestPage(url) {
-                return .web(bundle: id, safari: id == BrowserTabs.safari, site: host.isEmpty ? "Video" : host)
+                return .web(bundle: id, safari: id == BrowserTabs.safari, site: host.isEmpty ? "Video" : host,
+                            pid: app.processIdentifier)
             }
         }
         return nil
@@ -79,8 +126,8 @@ enum MediaSeek {
     private static func command(_ t: MediaTarget, op: String, seconds: Double = 0) -> [String: Any]? {
         switch t {
         case let .player(bundle, _):
-            return ["k": bundle == "com.spotify.client" ? "spotify" : "music", "b": bundle, "op": op, "t": seconds]
-        case let .web(bundle, safari, _):
+            return ["k": kind(bundle), "b": bundle, "op": op, "t": seconds]
+        case let .web(bundle, safari, _, _):
             let src: String
             switch op {
             case "begin": src = js.begin
@@ -115,10 +162,22 @@ enum MediaSeek {
         if case .web = t, let cmd = command(t, op: "end") { MediaBridge.shared.send(cmd) { _ in } }
     }
 
-    static func pressArrow(forward: Bool) {
+    /// Presses → or ← for that player: straight to it when it isn't in front,
+    /// so its window doesn't have to come forward.
+    static func pressArrow(forward: Bool, pid: pid_t) {
         let key: CGKeyCode = forward ? 124 : 123
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
         for down in [true, false] {
-            CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: down)?.post(tap: .cghidEventTap)
+            guard let e = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: down) else { continue }
+            if front { e.post(tap: .cghidEventTap) } else { e.postToPid(pid) }
+        }
+    }
+
+    static func pid(of t: MediaTarget) -> pid_t {
+        switch t {
+        case let .keys(_, pid), let .web(_, _, _, pid): return pid
+        case let .player(bundle, _):
+            return NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first?.processIdentifier ?? 0
         }
     }
 
@@ -160,6 +219,9 @@ final class MediaBridge {
       const a=Application(c.b);
       if(c.k==='chromium')return a.windows[0].activeTab.execute({javascript:c.js});
       if(c.k==='safari')return a.doJavaScript(c.js,{in:a.windows[0].currentTab});
+      if(c.k==='quicktime'){const doc=a.documents[0];
+        if(c.op==='begin')return doc.currentTime()+'|'+doc.duration();
+        if(c.op==='set'){doc.currentTime=c.t;return 'ok';} return 'ok';}
       if(c.op==='begin'){const d=a.currentTrack.duration();return a.playerPosition()+'|'+(c.k==='spotify'?d/1000:d);}
       if(c.op==='set'){a.playerPosition=c.t;return 'ok';}
       return 'ok';
