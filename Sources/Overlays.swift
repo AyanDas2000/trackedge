@@ -429,6 +429,7 @@ final class SwitcherWindowsPanel: FloatingPanel {
     private let counter = NSTextField(labelWithString: "")
     private let headerIcon = NSImageView()
     private var thumbs: [ThumbView] = []
+    func clearSelection() { thumbs.forEach { $0.selected = false } }
     private let maxShown = 5
     var demoImage: NSImage?
 
@@ -500,6 +501,8 @@ final class SwitcherPanel: FloatingPanel {
     private var width: CGFloat = 600
     private var onScreen: NSScreen?
     let windowsPanel = SwitcherWindowsPanel()
+    /// No card or tab highlighted (for pictures where the highlight is drawn separately).
+    func clearSelection() { cards.forEach { $0.selected = false }; highlight.isHidden = true; windowsPanel.clearSelection() }
     var forcePreview = false
     var demoPreview: NSImage? { didSet { windowsPanel.demoImage = demoPreview } }
 
@@ -523,6 +526,7 @@ final class SwitcherPanel: FloatingPanel {
     }
 
     func present(items: [SwitchItem], selected: Int, on screen: NSScreen, footer text: String) {
+        highlight.isHidden = false
         self.items = items
         self.onScreen = screen
         rowItems = []; children = []; rowOf = []; childOf = []

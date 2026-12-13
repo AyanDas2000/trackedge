@@ -85,6 +85,8 @@ enum GlassShots {
             switcher.present(items: items, selected: 3, on: screen, footer: "")
         }))
         steps.append((1.0, { capture(switcher.frame.union(switcher.windowsPanel.frame).insetBy(dx: -40, dy: -40), "switcher") }))
+        steps.append((0.1, { switcher.clearSelection() }))
+        steps.append((0.4, { capture(switcher.frame.union(switcher.windowsPanel.frame).insetBy(dx: -40, dy: -40), "switcher-noselect") }))
         steps.append((0.1, { switcher.dismiss() }))
 
         }
