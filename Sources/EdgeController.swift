@@ -712,6 +712,8 @@ final class EdgeController {
         haptic(.action)
     }
 
+    private var capsules: [CGDirectDisplayID: MacCapsuleHUD] = [:]
+
     private func showHUD(_ a: EdgeAction) {
         guard Prefs.d.bool(forKey: Key.showHUD) else { return }
         switch a {
@@ -728,9 +730,13 @@ final class EdgeController {
             let main = targets.first ?? Displays.id(of: screen)
             let controllable = CGDisplayIsBuiltin(main) != 0 || DDC.shared.isControllable(main)
             let sub = targets.count > 1 ? "All displays" : Displays.name(main) + (controllable ? "" : " · no DDC/CI")
-            if controllable, Prefs.d.string(forKey: Key.hudStyle) != "trackedge", SystemOSD.available {
-                // The Mac's own brightness pop-up, on each screen being changed.
-                for id in (targets.isEmpty ? [main] : targets) { SystemOSD.show(level: Double(applied), on: id) }
+            if controllable, Prefs.d.string(forKey: Key.hudStyle) != "trackedge" {
+                // The Mac's capsule, on each screen being changed (macOS can't show its own there).
+                for id in (targets.isEmpty ? [main] : targets) {
+                    let cap = capsules[id] ?? MacCapsuleHUD()
+                    capsules[id] = cap
+                    cap.show(symbol: "sun.max.fill", level: Double(applied), on: Displays.screen(for: id) ?? screen)
+                }
                 return
             }
             hud.show(action: .brightness, symbol: "sun.max.fill", title: "Brightness", subtitle: sub,

@@ -783,3 +783,81 @@ final class HUDHost {
         classic.hide(after: delay)
     }
 }
+
+// MARK: - The Mac's capsule pop-up
+
+/// A faithful copy of macOS's own volume/brightness capsule (measured from
+/// the real one: 305 × 65 pt, centred just under the menu bar, an icon and 16
+/// segments). Used only where macOS can't show its own: brightness on
+/// external screens, or when another app holds the brightness keys.
+final class MacCapsuleHUD: FloatingPanel {
+    private let body = CapsuleBody()
+    private var hideWork: DispatchWorkItem?
+
+    init() {
+        super.init(size: NSSize(width: 305, height: 65), dark: false)
+        hasShadow = true
+        body.frame = NSRect(x: 0, y: 0, width: 305, height: 65)
+        body.autoresizingMask = [.width, .height]
+        contentView = body
+    }
+
+    func show(symbol: String, level: Double, on screen: NSScreen) {
+        body.symbol = symbol
+        body.level = CGFloat(max(0, min(1, level)))
+        body.needsDisplay = true
+        let menuBar = max(screen.frame.maxY - screen.visibleFrame.maxY, NSStatusBar.system.thickness)
+        let origin = NSPoint(x: (screen.frame.midX - 152.5).rounded(), y: screen.frame.maxY - menuBar - 9 - 65)
+        hideWork?.cancel()
+        if !isVisible || frame.origin != origin {
+            setFrameOrigin(origin)
+            alphaValue = 0
+            orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.12; animator().alphaValue = 1 }
+        } else {
+            alphaValue = 1
+        }
+        let w = DispatchWorkItem { [weak self] in
+            NSAnimationContext.runAnimationGroup({ $0.duration = 0.35; self?.animator().alphaValue = 0 }) { self?.orderOut(nil) }
+        }
+        hideWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: w)
+    }
+}
+
+private final class CapsuleBody: NSView {
+    var symbol = "sun.max.fill"
+    var level: CGFloat = 0
+
+    override func draw(_ dirtyRect: NSRect) {
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let b = bounds
+        let capsule = NSBezierPath(roundedRect: b, xRadius: b.height / 2, yRadius: b.height / 2)
+        (dark ? NSColor(white: 0.118, alpha: 1) : NSColor(white: 0.965, alpha: 1)).setFill()
+        capsule.fill()
+        NSColor(white: dark ? 1 : 0, alpha: 0.12).setStroke()
+        let edge = NSBezierPath(roundedRect: b.insetBy(dx: 0.5, dy: 0.5), xRadius: b.height / 2 - 0.5, yRadius: b.height / 2 - 0.5)
+        edge.lineWidth = 1
+        edge.stroke()
+        let ink = dark ? NSColor.white : NSColor.black
+        if let img = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 26, weight: .regular).applying(.init(paletteColors: [ink]))) {
+            let s = img.size
+            img.draw(in: NSRect(x: 36.5 - s.width / 2, y: b.midY - s.height / 2, width: s.width, height: s.height))
+        }
+        // 16 segments, filled to the level (the last one partly).
+        let x0: CGFloat = 61.5, total: CGFloat = 210, n = 16, gapW: CGFloat = 1.75
+        let segW = (total - gapW * CGFloat(n - 1)) / CGFloat(n)
+        let filled = level * CGFloat(n)
+        for i in 0..<n {
+            let r = NSRect(x: x0 + CGFloat(i) * (segW + gapW), y: b.midY - 2, width: segW, height: 4)
+            ink.withAlphaComponent(0.22).setFill()
+            NSBezierPath(roundedRect: r, xRadius: 1, yRadius: 1).fill()
+            let part = max(0, min(1, filled - CGFloat(i)))
+            if part > 0 {
+                ink.setFill()
+                NSBezierPath(roundedRect: NSRect(x: r.minX, y: r.minY, width: r.width * part, height: r.height), xRadius: 1, yRadius: 1).fill()
+            }
+        }
+    }
+}
