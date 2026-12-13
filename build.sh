@@ -21,6 +21,7 @@ MODE="${1:-}"
 APP=build/TrackEdge.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp -R Resources/Clicks "$APP/Contents/Resources/"
 
 FRAMEWORKS=(-framework AppKit -framework SwiftUI -framework CoreAudio -framework AudioToolbox
             -framework IOKit -framework ServiceManagement -framework ApplicationServices)

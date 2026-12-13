@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 11 recorded click sounds to choose from (watch, scroll wheels, pens, switches and more; all CC0), next to the three made by the app. Picking one plays it.
+- The pointer stays put and stray clicks are dropped while a finger works an edge, from the moment it lands there. The old freeze did nothing while TrackEdge was in the background.
+- The window strip covers every Space, grouped by app, with each browser opened out into all its tabs.
 - The keyboard-light edge seeks through music and video while they're in front: Spotify and Music exactly, with a timeline pop-up; video players and media sites with their own arrow keys. Double-tap plays or pauses. Can be switched off.
 - Optional click sounds with each haptic tick: soft, crisp or wooden, made by the app itself, with their own volume and a Try button.
 

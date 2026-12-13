@@ -1,19 +1,51 @@
-// Soft click sounds that go with the trackpad's haptic ticks. Every sound is
-// synthesised here at launch (no audio files, nothing to license) and kept
-// in memory, so a tick plays within a few milliseconds of the haptic.
+// Click sounds that go with the trackpad's haptic ticks: three made here at
+// launch, and eleven real recordings (CC0, see Resources/Clicks/CREDITS.md).
+// All are kept in memory, so a tick plays within a few milliseconds of the
+// haptic. Recordings are cut to one 45 ms click peaking at −12 dBFS, with no
+// rumble or DC offset, so they are gentle on small speakers.
 
 import AVFoundation
 
 enum TickStyle: String, CaseIterable, Identifiable {
     case soft, crisp, wood
+    case watch, scrollStep, scrollWheel, wheelNotch, slowScroll, tick, ticToc, pen, penLight, mouse, toggle
     var id: String { rawValue }
     var label: String {
         switch self {
         case .soft: return "Soft"
         case .crisp: return "Crisp"
         case .wood: return "Wooden"
+        case .watch: return "Watch"
+        case .scrollStep: return "Scroll step"
+        case .scrollWheel: return "Scroll wheel"
+        case .wheelNotch: return "Wheel notch"
+        case .slowScroll: return "Slow scroll"
+        case .tick: return "Tick"
+        case .ticToc: return "Tic-toc"
+        case .pen: return "Pen"
+        case .penLight: return "Pen, light"
+        case .mouse: return "Mouse"
+        case .toggle: return "Switch"
         }
     }
+    /// Recorded sound file in Resources/Clicks, or nil for a made-up one.
+    var file: String? {
+        switch self {
+        case .soft, .crisp, .wood: return nil
+        case .watch: return "watch"
+        case .scrollStep: return "scroll-step"
+        case .scrollWheel: return "scroll-wheel"
+        case .wheelNotch: return "wheel-notch"
+        case .slowScroll: return "slow-scroll"
+        case .tick: return "tick"
+        case .ticToc: return "tic-toc"
+        case .pen: return "pen"
+        case .penLight: return "pen-light"
+        case .mouse: return "mouse"
+        case .toggle: return "switch"
+        }
+    }
+    var symbol: String { file == nil ? "waveform" : "mic" }
 }
 
 final class TickSound {
@@ -83,11 +115,15 @@ final class TickSound {
     /// inharmonic partials that die within a few milliseconds (the material)
     /// and, for the heavier sounds, a short low thump (the body).
     private func make(_ style: TickStyle, _ kind: String) -> AVAudioPCMBuffer {
+        if let file = style.file {
+            return recorded(file, kind) ?? make(.soft, kind)
+        }
         var pitch: Double, decay: Double, tone: Double, cutoff: Double, body: Double, length: Double, gain: Double
         switch style {
         case .soft:  pitch = 2300; decay = 0.0016; tone = 0.25; cutoff = 0.22; body = 0.0;  length = 0.018; gain = 0.7
         case .crisp: pitch = 4200; decay = 0.0009; tone = 0.18; cutoff = 0.55; body = 0.0;  length = 0.012; gain = 0.65
         case .wood:  pitch = 1150; decay = 0.0045; tone = 0.6;  cutoff = 0.15; body = 0.35; length = 0.04;  gain = 0.8
+        default:     pitch = 2300; decay = 0.0016; tone = 0.25; cutoff = 0.22; body = 0.0;  length = 0.018; gain = 0.7
         }
         switch kind {
         case "engage": gain *= 0.5; decay *= 0.8
@@ -115,6 +151,27 @@ final class TickSound {
             let fade = min(1, (length - t) / 0.002)         // never end on a step
             out[i] = Float(max(-1, min(1, (noise + partials + thump) * attack * fade * gain)))
         }
+        return buf
+    }
+
+    /// One recorded click, scaled for the kind of tick: lighter when an edge
+    /// takes over, full strength at either end.
+    private func recorded(_ name: String, _ kind: String) -> AVAudioPCMBuffer? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "Clicks")
+                ?? URL(string: "file://" + FileManager.default.currentDirectoryPath + "/Resources/Clicks/\(name).wav"),
+              let f = try? AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false),
+              f.processingFormat.sampleRate == format.sampleRate, f.processingFormat.channelCount == 1,
+              let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(f.length)),
+              (try? f.read(into: buf)) != nil else { return nil }
+        let gain: Float
+        switch kind {
+        case "engage": gain = 0.55
+        case "wall": gain = 1.0
+        case "action": gain = 0.9
+        default: gain = 0.75
+        }
+        let n = Int(buf.frameLength), d = buf.floatChannelData![0]
+        for i in 0..<n { d[i] = max(-1, min(1, d[i] * gain)) }
         return buf
     }
 }

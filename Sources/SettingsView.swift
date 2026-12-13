@@ -568,19 +568,21 @@ struct FeelPage: View {
                     Text("Ticks every 10% (or every step), a firmer click at 0% and 100%. Rest a finger on the trackpad and press Try.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                Toggle("Keep the pointer still while adjusting", isOn: $freeze)
+                Toggle("Keep the pointer and clicks still while a finger works an edge", isOn: $freeze)
             }
             Section("Sound") {
                 Toggle("Click sounds with each tick", isOn: $tickSound)
                 if tickSound {
-                    HStack {
-                        Picker("Sound", selection: $tickStyle) {
-                            ForEach(TickStyle.allCases) { Text($0.label).tag($0.rawValue) }
-                        }.pickerStyle(.segmented)
-                        Button("Try") { HapticTester.play() }
-                    }
+                    Text("Recorded").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    ChoiceGrid(options: TickStyle.allCases.filter { $0.file != nil }.map { ($0.rawValue, $0.label, $0.symbol) },
+                               selection: $tickStyle, minWidth: 130)
+                        .onChange(of: tickStyle) { _ in HapticTester.play() }
+                    Text("Made by TrackEdge").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    ChoiceGrid(options: TickStyle.allCases.filter { $0.file == nil }.map { ($0.rawValue, $0.label, $0.symbol) },
+                               selection: $tickStyle, minWidth: 130)
+                    Button("Try") { HapticTester.play() }
                     LabeledSlider(title: "Click volume", value: $tickVolume, range: 5...100, step: 5)
-                    Text("Quiet clicks made by TrackEdge itself, mixed under the Mac's volume. They go with the haptic ticks: a light one when an edge takes over, one every 10%, a deeper one at either end.")
+                    Text("Picking one plays it. Each is a single short click, kept quiet and free of deep bass so it's gentle on the speakers, and mixed under the Mac's volume. They go with the haptic ticks: a light one when an edge takes over, one every 10%, a deeper one at either end.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
