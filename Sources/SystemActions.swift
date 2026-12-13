@@ -104,19 +104,24 @@ enum SystemActions {
 
     /// True when the frontmost window covers its whole screen.
     static func frontmostIsFullScreen() -> Bool {
-        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
-              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-                as? [[String: Any]] else { return false }
-        guard let win = list.first(where: { ($0[kCGWindowOwnerPID as String] as? pid_t) == pid
-                                           && ($0[kCGWindowLayer as String] as? Int) == 0 }),
-              let b = win[kCGWindowBounds as String] as? [String: CGFloat] else { return false }
-        let rect = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
-        return NSScreen.screens.contains { s in
-            let id = Displays.id(of: s)
-            let bounds = CGDisplayBounds(id)
-            return abs(bounds.width - rect.width) < 2 && abs(bounds.height - rect.height) < 2
-                && abs(bounds.minX - rect.minX) < 2 && abs(bounds.minY - rect.minY) < 2
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return false }
+        return isFullScreen(pid: pid)
+    }
+
+    /// Whether any of this app's windows is in macOS full screen (asked
+    /// through Accessibility; a full-screen window may leave the menu-bar
+    /// strip free, so its size alone doesn't tell).
+    static func isFullScreen(pid: pid_t) -> Bool {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.2)
+        var wins: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &wins) == .success,
+              let list = wins as? [AXUIElement] else { return false }
+        for w in list {
+            var v: CFTypeRef?
+            if AXUIElementCopyAttributeValue(w, "AXFullScreen" as CFString, &v) == .success, (v as? Bool) == true { return true }
         }
+        return false
     }
 
     static func playVolumeFeedback() {

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Seeking works on any full-screen video that is playing sound, on either display, even when the pointer rests on the other screen. Known players and sites keep exact seeking; any other app gets the arrow keys. A player that doesn't answer within 0.35 s (a streamed show, a permission prompt) falls back to the arrow keys instead of doing nothing.
+- Full screen is now read from macOS itself (Golden Gate's full-screen windows leave the menu-bar strip free, so size alone was wrong). This also fixes "Pause in full screen".
+- Clicks near an edge are no longer swallowed unless a slide is really under way, so menus and buttons there open first time.
 - Seeking scales with finger speed much more: a slow drag moves second by second, a quick swipe can cross most of a film in one go (a 2-hour film: about 15 s per half-pad slowly, about an hour quickly). Players driven by arrow keys get up to 150 presses a second.
 - Permissions in one place, in the setup guide and in Settings › Overview: Accessibility, Screen Recording and each browser or player, with live state. Each button asks macOS directly or opens the exact page in System Settings.
 - Settings in the native Golden Gate manner: plain sidebar symbols, no colour blocks, menus for edge and corner jobs and click sounds, a quiet trackpad picture.

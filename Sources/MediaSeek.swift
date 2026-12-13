@@ -70,12 +70,60 @@ enum MediaSeek {
         return nil
     }
 
-    /// What the seek edge drives right now: the player whose window is on top
-    /// of the screen the pointer is on (it doesn't have to be the app in front).
+    /// Full-screen windows (one per screen at most), the pointer's screen first.
+    static func fullScreenApps() -> [NSRunningApplication] {
+        let me = NSRunningApplication.current.processIdentifier
+        guard let primary = NSScreen.screens.first,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] else { return [] }
+        let pointer = NSEvent.mouseLocation
+        let screens = NSScreen.screens.sorted { a, _ in a.frame.contains(pointer) }
+        var out: [NSRunningApplication] = []
+        for screen in screens {
+            let f = screen.frame
+            let rect = CGRect(x: f.minX, y: primary.frame.maxY - f.maxY, width: f.width, height: f.height)
+            for w in list {
+                guard (w[kCGWindowLayer as String] as? Int) == 0,
+                      let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != me,
+                      let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
+                let wr = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
+                // The top big window on this screen (skipping toolbars and pop-ups).
+                guard rect.intersects(wr), wr.width >= 200, wr.height >= 150 else { continue }
+                if wr.width >= rect.width - 2, wr.height >= rect.height * 0.9,
+                   let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular,
+                   SystemActions.isFullScreen(pid: pid), !out.contains(app) {
+                    out.append(app)
+                }
+                break
+            }
+        }
+        return out
+    }
+
+    /// What the seek edge drives right now. First choice: a full-screen app
+    /// that is playing sound, on any screen (the pointer may rest on the
+    /// other display while a film fills this one). Then the player whose
+    /// window is on top of the pointer's screen.
     static func target(tabs: BrowserTabs) -> MediaTarget? {
-        guard Prefs.d.bool(forKey: Key.seekWhenPlaying),
-              let app = topAppOnPointerScreen() ?? NSWorkspace.shared.frontmostApplication,
-              let id = app.bundleIdentifier else { return nil }
+        guard Prefs.d.bool(forKey: Key.seekWhenPlaying) else { return nil }
+        let full = fullScreenApps()
+        if Prefs.d.bool(forKey: Key.allowSimulation) {
+            simLog("seek target? full \(full.compactMap(\.bundleIdentifier)) playing \(AudioActivity.playingBundles())")
+        }
+        if !full.isEmpty {
+            let playing = AudioActivity.playingBundles()
+            for app in full {
+                guard let id = app.bundleIdentifier, AudioActivity.isPlaying(id, in: playing) else { continue }
+                return target(for: app, tabs: tabs, fullScreen: true)
+            }
+        }
+        guard let app = topAppOnPointerScreen() ?? NSWorkspace.shared.frontmostApplication else { return nil }
+        return target(for: app, tabs: tabs, fullScreen: false)
+    }
+
+    private static func target(for app: NSRunningApplication, tabs: BrowserTabs, fullScreen: Bool) -> MediaTarget? {
+        guard let id = app.bundleIdentifier else { return nil }
+        let name = app.localizedName ?? "Video"
         if let name = players[id] { return .player(bundle: id, name: name) }
         if let name = keyPlayers[id] { return .keys(name: name, pid: app.processIdentifier) }
         if BrowserTabs.supports(id) {
@@ -84,14 +132,17 @@ enum MediaSeek {
                 ?? tabs.cachedWindows.first { $0.bundle == id }.flatMap { w in
                     w.tabs.indices.contains(w.activeIndex - 1) ? w.tabs[w.activeIndex - 1].url : nil }
             if !isFront { tabs.refreshAll() }
-            guard let url else { return nil }
-            let host = BrowserTabs.domain(url)
-            if mediaSites.contains(where: { host == $0 || host.hasSuffix("." + $0) }) || isTestPage(url) {
-                return .web(bundle: id, safari: id == BrowserTabs.safari, site: host.isEmpty ? "Video" : host,
-                            pid: app.processIdentifier)
+            if let url {
+                let host = BrowserTabs.domain(url)
+                if mediaSites.contains(where: { host == $0 || host.hasSuffix("." + $0) }) || isTestPage(url) {
+                    return .web(bundle: id, safari: id == BrowserTabs.safari, site: host.isEmpty ? "Video" : host,
+                                pid: app.processIdentifier)
+                }
             }
         }
-        return nil
+        // Any other app filling the screen with sound: the arrow keys, which
+        // nearly every video player understands.
+        return fullScreen ? .keys(name: name, pid: app.processIdentifier) : nil
     }
 
     /// TrackEdge's own test page (used by its end-to-end checks).

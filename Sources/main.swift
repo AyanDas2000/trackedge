@@ -227,6 +227,11 @@ if args.contains("--selftest") {
 } else if let i = args.firstIndex(of: "--render-previews"), i + 1 < args.count {
     Previews.run(to: args[i + 1])
     exit(0)
+} else if args.contains("--probe-media") {
+    // What the seek edge would drive now (app names only, never titles).
+    print("playing:", AudioActivity.playingBundles())
+    print("full screen:", MediaSeek.fullScreenApps().compactMap(\.bundleIdentifier))
+    exit(0)
 } else if let i = args.firstIndex(of: "--glass-shots"), i + 1 < args.count {
     GlassShots.run(to: args[i + 1])
 } else if let i = args.firstIndex(of: "--export-ticks"), i + 1 < args.count {

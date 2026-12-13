@@ -81,7 +81,9 @@ final class EdgeController {
         }
         input.pointerBlocked = { [weak self] in
             guard let self, Prefs.enabled, Prefs.d.bool(forKey: Key.freezeCursor) else { return false }
-            return self.lock.withLock { self.edgeTouch || self.gestureActive }
+            // Only an engaged slide holds the pointer. A finger merely resting
+            // near an edge is normal pointing and clicking.
+            return self.lock.withLock { self.gestureActive }
         }
         input.secondTapWindow = { [weak self] in
             guard let self else { return 0.4 }
@@ -220,7 +222,9 @@ final class EdgeController {
         guard Prefs.d.bool(forKey: Key.ignoreEdgeTaps), Prefs.enabled else { return .pass }
         let now = ProcessInfo.processInfo.systemUptime
         return lock.withLock {
-            if gestureActive || edgeSlide || now - lastGestureEndUptime < 0.3 || now - lastDoubleTapUptime < 0.45 { return .drop }
+            // Drop only clicks that belong to a gesture: during an engaged slide,
+            // right as it ends, or the tap that completed a double-tap.
+            if gestureActive || now - lastGestureEndUptime < 0.15 || now - lastDoubleTapUptime < 0.45 { return .drop }
             if now - lastSingleTapUptime < 0.2 { return .hold }
             return .pass
         }
@@ -341,7 +345,20 @@ final class EdgeController {
         haptic(.engage)
         showSeek()
         if case .keys = t { seekReady = true; return }
+        // A player that doesn't answer quickly (a permission prompt, or a
+        // streamed show it can't report) gets the arrow keys instead.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, self.seekTarget == t, !self.seekReady else { return }
+            self.seekReady = true
+            if Prefs.d.bool(forKey: Key.allowSimulation) { simLog("seek ready keys (no answer)") }
+            if self.seekPendingWidths != 0 { self.moveSeek(widths: self.seekPendingWidths, speed: self.seekLastSpeed) }
+            self.seekPendingWidths = 0
+        }
         MediaSeek.begin(t) { [weak self] r in
+            if let self, self.seekTarget == t, self.seekReady {
+                if r != nil { MediaSeek.end(t) }           // too late: keys already took over
+                return
+            }
             guard let self, self.seekTarget == t else {
                 // The finger lifted before the player answered: still make the move.
                 if let self, let (pos, dur) = r, let late = self.seekLate, late.target == t {
