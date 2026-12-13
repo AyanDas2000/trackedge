@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Brightness shows macOS's own pop-up on every screen, external ones included, and even when another app owns the brightness keys.
+- Steady haptics: every tick in a gesture has the strength set in Settings; only the end stop is a notch firmer. Below 20% the ticks come every 2.5%, so quiet volume and dim screens still click under the finger.
+- Calmer switcher colours: muted site tiles, neutral preview card and count badge.
 - Resting on an app card shows a heads-up: a ring of light fills round the card, and a small badge says how many tabs or windows will open. Rest time now 400 ms by default.
 - Optional picture of the window you're on above the strip (needs Screen Recording; pictures stay in memory). Tabs that aren't showing get a large site card.
 - Click sounds are off by default.

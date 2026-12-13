@@ -445,7 +445,10 @@ final class EdgeController {
         guard Prefs.d.string(forKey: Key.hudStyle) != "trackedge" else { return nil }
         switch a {
         case .volume: return Volume.level != nil ? .volume : nil
-        case .brightness: return targets.allSatisfy { CGDisplayIsBuiltin($0) != 0 } ? .brightness : nil
+        case .brightness:
+            // Apps like Vorssaint take the brightness keys and draw their own pop-up; set it directly then.
+            let keyThief = NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.vorssaint.utils" }
+            return !keyThief && targets.allSatisfy { CGDisplayIsBuiltin($0) != 0 } ? .brightness : nil
         case .backlight: return KeyboardBacklight.available ? .keyboardLight : nil
         default: return nil
         }
@@ -541,8 +544,13 @@ final class EdgeController {
 
         // Detents: every step, or every 10% when sliding smoothly; a firmer
         // click when the level reaches either end.
-        let detent = Prefs.step ?? 0.1
-        let crossed = Int((value / detent).rounded(.down)) != Int((applied / detent).rounded(.down))
+        // Smooth sliding: every 10%, but every 2.5% below 20%, where each
+        // change matters most (quiet volume, a dim screen).
+        func notch(_ v: Float) -> Int {
+            if let step = Prefs.step { return Int((v / step).rounded(.down)) }
+            return v < 0.2 ? Int((v / 0.025).rounded(.down)) : 8 + Int(((v - 0.2) / 0.1).rounded(.down))
+        }
+        let crossed = notch(value) != notch(applied)
         let hitEnd = (value <= 0.0005 || value >= 0.9995) && value != applied
         let previous = applied
         applied = value
@@ -707,6 +715,11 @@ final class EdgeController {
             let main = targets.first ?? Displays.id(of: screen)
             let controllable = CGDisplayIsBuiltin(main) != 0 || DDC.shared.isControllable(main)
             let sub = targets.count > 1 ? "All displays" : Displays.name(main) + (controllable ? "" : " · no DDC/CI")
+            if controllable, Prefs.d.string(forKey: Key.hudStyle) != "trackedge", SystemOSD.available {
+                // The Mac's own brightness pop-up, on each screen being changed.
+                for id in (targets.isEmpty ? [main] : targets) { SystemOSD.show(level: Double(applied), on: id) }
+                return
+            }
             hud.show(action: .brightness, symbol: "sun.max.fill", title: "Brightness", subtitle: sub,
                      value: controllable ? applied : nil, on: screen)
         case .backlight:
@@ -726,8 +739,12 @@ final class EdgeController {
         let feel = Prefs.d.bool(forKey: Key.haptics), sound = Prefs.d.bool(forKey: Key.tickSound)
         guard feel || sound else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        if kind == .detent && now - lastHapticUptime < 0.045 { return }
+        if kind == .detent && now - lastHapticUptime < 0.045 {
+            if Prefs.d.bool(forKey: Key.allowSimulation) { simLog("haptic dropped \(kind) at \(applied)") }
+            return
+        }
         lastHapticUptime = now
+        if Prefs.d.bool(forKey: Key.allowSimulation) { simLog("haptic \(kind) at \(String(format: "%.3f", applied)) sys \(Volume.level.map { String(format: "%.3f", $0) } ?? "-")") }
         if sound {
             let name: String
             switch kind { case .engage: name = "engage"; case .detent: name = "detent"; case .wall: name = "wall"; case .action: name = "action" }
@@ -738,9 +755,10 @@ final class EdgeController {
         let base = Int32(max(1, min(6, Prefs.d.integer(forKey: Key.hapticStrength))))
         let strength: Int32
         switch kind {
-        case .engage: strength = max(1, base - 1)
-        case .detent: strength = base
-        case .wall, .action: strength = min(6, base + 2)
+        // One strength for every tick in a gesture (the Settings slider);
+        // only the end stop is a notch firmer, so you know you've hit it.
+        case .engage, .detent: strength = base
+        case .wall, .action: strength = min(6, base + 1)
         }
         if !multitouch.tick(deviceKey: activeDevice, strength: strength) {
             NSHapticFeedbackManager.defaultPerformer.perform(kind == .detent ? .alignment : .generic, performanceTime: .now)

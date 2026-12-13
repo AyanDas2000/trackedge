@@ -291,7 +291,7 @@ final class SwitcherCard: NSView {
     static func siteColor(_ site: String) -> NSColor {
         var h: UInt32 = 5381
         for c in site.unicodeScalars { h = (h &* 33) &+ c.value }
-        return NSColor(hue: CGFloat(h % 360) / 360, saturation: 0.55, brightness: 0.78, alpha: 1)
+        return NSColor(hue: CGFloat(h % 360) / 360, saturation: 0.22, brightness: 0.52, alpha: 1)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -320,7 +320,7 @@ final class SwitcherCard: NSView {
                                                         .foregroundColor: NSColor.white]
             let sz = label.size(withAttributes: attrs)
             let pill = NSRect(x: b.width / 2 + 14, y: b.height - 30, width: max(18, sz.width + 10), height: 17)
-            NSColor.controlAccentColor.setFill()
+            NSColor(white: 0.38, alpha: 0.95).setFill()
             NSBezierPath(roundedRect: pill, xRadius: 8.5, yRadius: 8.5).fill()
             label.draw(at: NSPoint(x: pill.midX - sz.width / 2, y: pill.midY - sz.height / 2), withAttributes: attrs)
         }
@@ -511,12 +511,17 @@ final class PreviewTile: NSView {
         guard let item else { return }
         let b = bounds
         let card = NSBezierPath(roundedRect: b, xRadius: 14, yRadius: 14)
-        let base = item.site.map(SwitcherCard.siteColor) ?? NSColor(white: 0.3, alpha: 1)
-        NSGradient(starting: base.withAlphaComponent(0.55), ending: base.withAlphaComponent(0.25))?.draw(in: card, angle: -90)
+        NSColor.white.withAlphaComponent(0.06).setFill()
+        card.fill()
+        NSColor.white.withAlphaComponent(0.12).setStroke()
+        card.lineWidth = 1
+        card.stroke()
         let iconRect = NSRect(x: b.midX - 30, y: b.midY - 6, width: 60, height: 60)
         if let site = item.site {
             let letter = String(site.first ?? "•").uppercased() as NSString
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 44, weight: .bold), .foregroundColor: NSColor.white]
+            NSColor(white: 0.32, alpha: 1).setFill()
+            NSBezierPath(roundedRect: iconRect, xRadius: 15, yRadius: 15).fill()
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 30, weight: .semibold), .foregroundColor: NSColor.white.withAlphaComponent(0.85)]
             let sz = letter.size(withAttributes: attrs)
             letter.draw(at: NSPoint(x: iconRect.midX - sz.width / 2, y: iconRect.midY - sz.height / 2), withAttributes: attrs)
         } else {

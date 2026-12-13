@@ -124,3 +124,27 @@ enum SystemActions {
         if let s = NSSound(contentsOfFile: path, byReference: true) { s.play() } else { NSSound(named: "Pop")?.play() }
     }
 }
+
+
+/// macOS's own on-screen pop-up (OSDUIHelper), drawn on any display. Used for
+/// brightness where the brightness keys can't reach: external screens, or when
+/// another app takes those keys.
+enum SystemOSD {
+    private typealias Show = @convention(c) (AnyObject, Selector, Int64, UInt32, UInt32, UInt32, UInt32, UInt32, Bool) -> Void
+    private static let manager: NSObject? = {
+        guard dlopen("/System/Library/PrivateFrameworks/OSD.framework/OSD", RTLD_NOW) != nil,
+              let cls = NSClassFromString("OSDManager") as? NSObject.Type,
+              let m = cls.perform(NSSelectorFromString("sharedManager"))?.takeUnretainedValue() as? NSObject else { return nil }
+        return m
+    }()
+    private static let sel = NSSelectorFromString("showImage:onDisplayID:priority:msecUntilFade:filledChiclets:totalChiclets:locked:")
+
+    static var available: Bool { manager?.responds(to: sel) == true }
+
+    /// image 1 = brightness. `level` 0...1, drawn as 64 quarter-steps.
+    static func show(image: Int64 = 1, level: Double, on display: CGDirectDisplayID) {
+        guard let m = manager, m.responds(to: sel) else { return }
+        let f = unsafeBitCast(m.method(for: sel), to: Show.self)
+        f(m, sel, image, display, 0x1f4, 1500, UInt32((max(0, min(1, level)) * 64).rounded()), 64, false)
+    }
+}
