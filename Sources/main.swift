@@ -134,6 +134,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private var onboardingWindow: NSWindow?
 
+    /// The app that was in front before a TrackEdge window opened; it gets
+    /// focus back when the last TrackEdge window closes.
+    private var previousApp: NSRunningApplication?
+
+    private func rememberFrontApp() {
+        if let front = NSWorkspace.shared.frontmostApplication, front != NSRunningApplication.current {
+            previousApp = front
+        }
+    }
+
     @objc func openOnboarding() {
         if onboardingWindow == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 560),
@@ -148,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             onboardingWindow = w
         }
         OnboardingModel.shared.step = OnboardingModel.shared.steps.first ?? .welcome
+        rememberFrontApp()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         onboardingWindow?.makeKeyAndOrderFront(nil)
@@ -166,6 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             settingsWindow = w
         }
         // Show in the Dock and ⌘Tab while settings are open.
+        rememberFrontApp()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         settingsWindow?.makeKeyAndOrderFront(nil)
@@ -174,7 +186,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func windowWillClose(_ notification: Notification) {
         let closing = notification.object as? NSWindow
         let stillOpen = [settingsWindow, onboardingWindow].contains { $0 != nil && $0 !== closing && $0!.isVisible }
-        if !stillOpen { NSApp.setActivationPolicy(.accessory) }
+        if !stillOpen {
+            NSApp.setActivationPolicy(.accessory)
+            // Without this, TrackEdge keeps focus with no window and typing goes nowhere.
+            if NSApp.isActive, let app = previousApp, !app.isTerminated { app.activate() }
+            else if NSApp.isActive { NSApp.hide(nil) }
+            previousApp = nil
+        }
         DispatchQueue.main.async { LiveZones.refresh() }
     }
 

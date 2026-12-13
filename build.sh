@@ -81,7 +81,7 @@ case "$MODE" in
     mkdir -p ~/Applications
     rm -rf ~/Applications/TrackEdge.app
     cp -R "$APP" ~/Applications/
-    open ~/Applications/TrackEdge.app
+    open -g ~/Applications/TrackEdge.app   # -g: start in the background, keep focus where it is
     echo "Installed to ~/Applications/TrackEdge.app and launched"
     ;;
   --release)
