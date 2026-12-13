@@ -65,6 +65,18 @@ final class EdgeRecognizer {
     private var lastTap: (target: TapTarget, time: Double)?
 
     var isActive: Bool { if case .active = phase { return true } else { return false } }
+    /// A single finger is on an edge or corner zone: it may become a gesture.
+    var isEngaged: Bool {
+        switch phase { case .tracking, .active: return true; default: return false }
+    }
+    /// That finger has started to slide (more than a tap's wobble).
+    var isSliding: Bool {
+        switch phase {
+        case .active: return true
+        case let .tracking(_, _, _, _, _, _, maxMove): return maxMove > config.tapMaxMove
+        default: return false
+        }
+    }
 
     init(config: RecognizerConfig = RecognizerConfig()) { self.config = config }
 

@@ -715,6 +715,10 @@ final class InputFilter {
     var clickDecision: () -> ClickDecision = { .pass }
     var doubleTapSince: (TimeInterval) -> Bool = { _ in false }
     var fingerDown: () -> Bool = { false }
+    /// True while a finger on an edge may be, or is, a TrackEdge gesture:
+    /// the pointer then stays where it was.
+    var pointerBlocked: () -> Bool = { false }
+    private var pointerAnchor: CGPoint?
     /// How long a second tap may take to start (the recogniser's double-tap gap).
     var secondTapWindow: () -> Double = { 0.4 }
     var onToggleHotkey: () -> Void = {}
@@ -738,7 +742,8 @@ final class InputFilter {
         // Creating a tap without permission makes macOS show its permission
         // dialog again; wait until the user has allowed it instead.
         guard tap == nil, AXIsProcessTrusted() else { return }
-        let types: [CGEventType] = [.scrollWheel, .leftMouseDown, .leftMouseUp, .keyDown, .flagsChanged]
+        let types: [CGEventType] = [.scrollWheel, .leftMouseDown, .leftMouseUp, .keyDown, .flagsChanged,
+                                    .mouseMoved, .leftMouseDragged]
         let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
         let me = Unmanaged.passUnretained(self).toOpaque()
         guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
@@ -779,6 +784,20 @@ final class InputFilter {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return pass
+
+        case .mouseMoved, .leftMouseDragged:
+            guard pointerBlocked() else { pointerAnchor = nil; return pass }
+            if pointerAnchor == nil {
+                // Where the pointer was before this move.
+                let l = event.location
+                pointerAnchor = CGPoint(x: l.x - CGFloat(event.getIntegerValueField(.mouseEventDeltaX)),
+                                        y: l.y - CGFloat(event.getIntegerValueField(.mouseEventDeltaY)))
+            }
+            if let a = pointerAnchor {
+                CGWarpMouseCursorPosition(a)
+                CGAssociateMouseAndMouseCursorPosition(1)   // no input pause after the warp
+            }
+            return nil
 
         case .scrollWheel:
             guard let switcher, switcher.isBrowsing, !optionTabOpen else { return pass }

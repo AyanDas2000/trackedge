@@ -23,6 +23,8 @@ final class EdgeController {
     private var lastGestureEndUptime: TimeInterval = -1
     private var gestureActive = false
     private var fingerOnPad = false
+    private var edgeTouch = false
+    private var edgeSlide = false
 
     // Cached on the main thread for the framework thread to read.
     private var frontmostBundle: String?
@@ -57,6 +59,10 @@ final class EdgeController {
         input.fingerDown = { [weak self] in
             guard let self else { return false }
             return self.lock.withLock { self.fingerOnPad }
+        }
+        input.pointerBlocked = { [weak self] in
+            guard let self, Prefs.enabled, Prefs.d.bool(forKey: Key.freezeCursor) else { return false }
+            return self.lock.withLock { self.edgeTouch || self.gestureActive }
         }
         input.secondTapWindow = { [weak self] in
             guard let self else { return 0.4 }
@@ -184,7 +190,7 @@ final class EdgeController {
         guard Prefs.d.bool(forKey: Key.ignoreEdgeTaps), Prefs.enabled else { return .pass }
         let now = ProcessInfo.processInfo.systemUptime
         return lock.withLock {
-            if gestureActive || now - lastGestureEndUptime < 0.3 || now - lastDoubleTapUptime < 0.45 { return .drop }
+            if gestureActive || edgeSlide || now - lastGestureEndUptime < 0.3 || now - lastDoubleTapUptime < 0.45 { return .drop }
             if now - lastSingleTapUptime < 0.2 { return .hold }
             return .pass
         }
@@ -205,6 +211,8 @@ final class EdgeController {
             let ev = r.process(touches, time: time)
             let now = ProcessInfo.processInfo.systemUptime
             fingerOnPad = touches.contains { $0.isTouching }
+            edgeTouch = recognizers.values.contains { $0.isEngaged }
+            edgeSlide = recognizers.values.contains { $0.isSliding }
             for e in ev {
                 switch e {
                 case .tap: lastSingleTapUptime = now
