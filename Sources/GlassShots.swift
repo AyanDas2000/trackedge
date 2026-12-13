@@ -21,8 +21,9 @@ enum GlassShots {
         let area = screen.visibleFrame.insetBy(dx: 0, dy: 40)
 
         // Backdrop: a calm wallpaper-like gradient with a few soft shapes for the glass to bend.
-        let backdrop = NSWindow(contentRect: area, styleMask: .borderless, backing: .buffered, defer: false)
-        backdrop.level = .floating
+        // It covers the whole screen, menu bar included, so no capture shows anything of the user's.
+        let backdrop = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        backdrop.level = .mainMenu
         backdrop.isOpaque = true
         let light = Previews.look == .aqua
         if env["TE_BACKDROP"] == "white" {
@@ -55,7 +56,7 @@ enum GlassShots {
         settings.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         settings.toolbarStyle = .unified
         settings.title = "TrackEdge"
-        settings.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
+        settings.level = .mainMenu
         settings.setContentSize(NSSize(width: 820, height: 600))
         settings.setFrameOrigin(NSPoint(x: area.midX - 410, y: area.midY - 300))
         keep.append(settings)
@@ -111,7 +112,15 @@ enum GlassShots {
             steps.append((0.3, { Prefs.d.set(level, forKey: Key.glassLevel); glassCap.show(symbol: "speaker.wave.2.fill", level: 0.5, on: screen) }))
             steps.append((0.5, { capture(below(glassCap.frame), "glass-\(level)") }))
         }
-        steps.append((0.1, { Prefs.d.set(savedLevel, forKey: Key.glassLevel) }))
+        steps.append((0.1, { if let s = savedLevel { Prefs.d.set(s, forKey: Key.glassLevel) } else { Prefs.d.removeObject(forKey: Key.glassLevel) } }))
+        // Each glass capsule at a run of levels, for films (keyboard light included).
+        for (name, symbol) in [("volume", "speaker.wave.2.fill"), ("brightness", "sun.max.fill"), ("keyboard", "light.max")] {
+            for lv in [0.0, 0.25, 0.5, 0.75, 1.0] {
+                let sym = name == "volume" && lv == 0 ? "speaker.slash.fill" : name == "keyboard" && lv == 0 ? "light.min" : symbol
+                steps.append((0.25, { glassCap.show(symbol: sym, level: lv, on: screen) }))
+                steps.append((0.45, { capture(below(glassCap.frame), "level-\(name)-\(Int(lv * 100))") }))
+            }
+        }
         steps.append((0.6, { glassCap.orderOut(nil) }))
         let capsule = MacCapsuleHUD()
         steps.append((0.4, { capsule.show(symbol: "speaker.wave.2.fill", level: 0.64, on: screen) }))
