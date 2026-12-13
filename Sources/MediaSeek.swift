@@ -1,80 +1,119 @@
-// When music or a video is in front, the keyboard-light edge seeks through
-// it instead. Spotify and Music are scripted for an exact position; video
-// players and media sites in a browser get their own ← / → seek keys.
+// When music or a video is the app in front, the keyboard-light edge scrubs
+// through it instead. Slow slides move a few seconds, quick ones cross big
+// parts of the track. Spotify and Music are set to the exact position; a
+// video in Safari or a Chromium browser too, when the browser allows
+// JavaScript from Apple Events (then the video pauses under the finger and
+// plays on when it lifts). Everything else gets the player's own ← / → keys.
 
 import AppKit
 
 enum MediaTarget: Equatable {
-    case scripted(bundle: String, name: String)     // exact position over AppleScript
-    case keys(name: String)                         // the player's ← / → keys, ~5 s a press
+    case player(bundle: String, name: String)          // Spotify, Music: exact
+    case web(bundle: String, safari: Bool, site: String) // a video in a browser tab
+    case keys(name: String)                             // ← / → of the player in front
+
+    var name: String {
+        switch self {
+        case let .player(_, n): return n
+        case let .web(_, _, site): return site
+        case let .keys(n): return n
+        }
+    }
 }
 
 enum MediaSeek {
-    static let scripted: [String: String] = ["com.spotify.client": "Spotify", "com.apple.Music": "Music"]
+    static let players: [String: String] = ["com.spotify.client": "Spotify", "com.apple.Music": "Music"]
     static let keyPlayers: [String: String] = [
         "com.apple.QuickTimePlayerX": "QuickTime Player", "com.colliderli.iina": "IINA",
         "org.videolan.vlc": "VLC", "com.apple.TV": "TV", "com.apple.podcasts": "Podcasts",
     ]
-    /// Sites whose players seek with the arrow keys.
+    /// Sites with a main video or audio player.
     static let mediaSites = ["youtube.com", "youtu.be", "music.youtube.com", "netflix.com", "vimeo.com",
                              "twitch.tv", "primevideo.com", "hotstar.com", "jiocinema.com", "disneyplus.com",
                              "soundcloud.com", "open.spotify.com", "dailymotion.com", "coursera.org", "udemy.com"]
 
-    /// What the seek edge would drive right now, if anything.
+    /// What the seek edge drives right now: only an app that is in front.
     static func target(tabs: BrowserTabs) -> MediaTarget? {
         guard Prefs.d.bool(forKey: Key.seekWhenPlaying),
               let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier else { return nil }
-        if let name = scripted[id] { return .scripted(bundle: id, name: name) }
+        if let name = players[id] { return .player(bundle: id, name: name) }
         if let name = keyPlayers[id] { return .keys(name: name) }
         if BrowserTabs.supports(id), let url = tabs.frontURL(id) {
             let host = BrowserTabs.domain(url)
-            if mediaSites.contains(where: { host == $0 || host.hasSuffix("." + $0) }) {
-                return .keys(name: host)
+            if mediaSites.contains(where: { host == $0 || host.hasSuffix("." + $0) }) || isTestPage(url) {
+                return .web(bundle: id, safari: id == BrowserTabs.safari, site: host.isEmpty ? "Video" : host)
             }
         }
         return nil
     }
 
-    // MARK: Scripted players
-
-    /// (position, duration) in seconds.
-    static func position(_ bundle: String) -> (Double, Double)? {
-        let durationExpr = bundle == "com.spotify.client" ? "(duration of current track) / 1000" : "duration of current track"
-        let src = """
-        tell application id "\(bundle)"
-          if player state is stopped then return ""
-          return ((player position) as text) & "|" & ((\(durationExpr)) as text)
-        end tell
-        """
-        var err: NSDictionary?
-        guard let out = NSAppleScript(source: src)?.executeAndReturnError(&err).stringValue else { return nil }
-        let parts = out.replacingOccurrences(of: ",", with: ".").split(separator: "|").compactMap { Double($0) }
-        return parts.count == 2 && parts[1] > 0 ? (parts[0], parts[1]) : nil
+    /// TrackEdge's own test page (used by its end-to-end checks).
+    private static func isTestPage(_ url: String) -> Bool {
+        Prefs.d.bool(forKey: Key.allowSimulation) && url.hasPrefix("file://") && url.contains("trackedge-seek-test")
     }
 
-    private static let setQueue = DispatchQueue(label: "trackedge.seek")
-    private static var pending: (String, Double)?
-    private static var busy = false
+    // MARK: Feel
 
-    /// Sets the position; while one set is in flight only the newest waits.
-    static func setPosition(_ bundle: String, _ seconds: Double) {
-        setQueue.async {
-            pending = (bundle, seconds)
-            guard !busy else { return }
-            busy = true
-            while let (b, s) = pending {
-                pending = nil
-                let src = "tell application id \"\(b)\" to set player position to \(String(format: "%.2f", s))"
-                DispatchQueue.main.sync {
-                    var err: NSDictionary?
-                    NSAppleScript(source: src)?.executeAndReturnError(&err)
-                }
+    /// Seconds moved per full width of the trackpad, from the finger's speed
+    /// (widths per second). Slow: about 15–45 s, for single scenes. Quick: up
+    /// to half the track in one swipe.
+    static func secondsPerWidth(speed: Float, duration: Double) -> Double {
+        let slow = min(max(duration * 0.15, 10), 45)
+        let fast = max(slow * 8, duration * 0.5)
+        let f = pow(Double(min(max((speed - 0.15) / 1.6, 0), 1)), 1.3)
+        return slow + (fast - slow) * f
+    }
+
+    // MARK: Talking to the player
+
+    private static let js = (
+        begin: """
+        (()=>{const m=[...document.querySelectorAll('video,audio')].filter(v=>v.duration>0&&isFinite(v.duration));\
+        if(!m.length)return 'none';const v=m.sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0];\
+        window.__teV=v;window.__teWas=!v.paused;v.pause();return v.currentTime+'|'+v.duration})()
+        """,
+        set: "(()=>{const v=window.__teV;if(!v)return 'none';v.currentTime=%@;return 'ok'})()",
+        end: "(()=>{const v=window.__teV;if(v&&window.__teWas)v.play();window.__teV=null;return 'ok'})()"
+    )
+
+    private static func command(_ t: MediaTarget, op: String, seconds: Double = 0) -> [String: Any]? {
+        switch t {
+        case let .player(bundle, _):
+            return ["k": bundle == "com.spotify.client" ? "spotify" : "music", "b": bundle, "op": op, "t": seconds]
+        case let .web(bundle, safari, _):
+            let src: String
+            switch op {
+            case "begin": src = js.begin
+            case "set": src = String(format: js.set, String(format: "%.3f", seconds))
+            default: src = js.end
             }
-            busy = false
+            return ["k": safari ? "safari" : "chromium", "b": bundle, "js": src]
+        case .keys:
+            return nil
         }
     }
 
-    // MARK: Key players
+    /// Reads the position and, for a video, pauses it under the finger.
+    /// Calls back on the main thread with (position, duration), or nil when
+    /// exact seeking isn't possible (the caller falls back to keys).
+    static func begin(_ t: MediaTarget, done: @escaping ((Double, Double)?) -> Void) {
+        guard let cmd = command(t, op: "begin") else { done(nil); return }
+        MediaBridge.shared.send(cmd) { out in
+            let parts = (out ?? "").replacingOccurrences(of: ",", with: ".").split(separator: "|").compactMap { Double($0) }
+            if out?.hasPrefix("ERR") == true, case .web = t { MediaBridge.shared.noteJavaScriptBlocked(out ?? "") }
+            DispatchQueue.main.async { done(parts.count == 2 && parts[1] > 0 ? (parts[0], parts[1]) : nil) }
+        }
+    }
+
+    /// Moves to a position; while one move is in flight only the newest waits.
+    static func set(_ t: MediaTarget, _ seconds: Double) {
+        guard let cmd = command(t, op: "set", seconds: seconds) else { return }
+        MediaBridge.shared.sendLatest(cmd)
+    }
+
+    static func end(_ t: MediaTarget) {
+        if case .web = t, let cmd = command(t, op: "end") { MediaBridge.shared.send(cmd) { _ in } }
+    }
 
     static func pressArrow(forward: Bool) {
         let key: CGKeyCode = forward ? 124 : 123
@@ -87,4 +126,128 @@ enum MediaSeek {
         let t = Int(max(0, s).rounded())
         return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
     }
+}
+
+/// One long-lived `osascript` worker (JavaScript for Automation) that sends
+/// the Apple Events. Starting osascript costs ~100 ms; a running one answers
+/// in a few ms, which is what makes scrubbing feel live. It never runs on the
+/// main thread and quits after a minute of rest.
+final class MediaBridge {
+    static let shared = MediaBridge()
+
+    private let queue = DispatchQueue(label: "trackedge.mediabridge", qos: .userInteractive)
+    private var process: Process?
+    private var input: FileHandle?
+    private var lines: [String] = []
+    private var partial = ""
+    private let linesLock = NSLock()
+    private let lineReady = DispatchSemaphore(value: 0)
+    private var latest: [String: Any]?
+    private var latestBusy = false
+    private let latestLock = NSLock()
+    private var idleWork: DispatchWorkItem?
+    private(set) var javaScriptBlocked: String?
+
+    func noteJavaScriptBlocked(_ message: String) {
+        if message.localizedCaseInsensitiveContains("javascript") { javaScriptBlocked = message }
+    }
+
+    private static let worker = """
+    ObjC.import('Foundation');
+    const inH=$.NSFileHandle.fileHandleWithStandardInput, outH=$.NSFileHandle.fileHandleWithStandardOutput;
+    function w(s){outH.writeData($(String(s).replace(/\\n/g,' ')+'\\n').dataUsingEncoding($.NSUTF8StringEncoding));}
+    function run(c){
+      const a=Application(c.b);
+      if(c.k==='chromium')return a.windows[0].activeTab.execute({javascript:c.js});
+      if(c.k==='safari')return a.doJavaScript(c.js,{in:a.windows[0].currentTab});
+      if(c.op==='begin'){const d=a.currentTrack.duration();return a.playerPosition()+'|'+(c.k==='spotify'?d/1000:d);}
+      if(c.op==='set'){a.playerPosition=c.t;return 'ok';}
+      return 'ok';
+    }
+    let buf='';
+    while(true){
+      const d=inH.availableData; if(d.length==0)break;
+      buf+=$.NSString.alloc.initWithDataEncoding(d,$.NSUTF8StringEncoding).js;
+      let i; while((i=buf.indexOf('\\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);
+        let r; try{r=run(JSON.parse(line));}catch(e){r='ERR '+e;} w(r);}
+    }
+    """
+
+    private func ensureWorker() -> Bool {
+        if let p = process, p.isRunning { return true }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        p.arguments = ["-l", "JavaScript", "-e", Self.worker]
+        let inPipe = Pipe(), outPipe = Pipe()
+        p.standardInput = inPipe
+        p.standardOutput = outPipe
+        p.standardError = FileHandle.nullDevice
+        outPipe.fileHandleForReading.readabilityHandler = { [weak self] h in
+            let data = h.availableData
+            guard let self, !data.isEmpty, let s = String(data: data, encoding: .utf8) else { return }
+            self.linesLock.lock()
+            self.partial += s
+            while let nl = self.partial.firstIndex(of: "\n") {
+                self.lines.append(String(self.partial[..<nl]))
+                self.partial = String(self.partial[self.partial.index(after: nl)...])
+                self.lineReady.signal()
+            }
+            self.linesLock.unlock()
+        }
+        do { try p.run() } catch { return false }
+        process = p
+        input = inPipe.fileHandleForWriting
+        linesLock.lock(); lines.removeAll(); partial = ""; linesLock.unlock()
+        while lineReady.wait(timeout: .now()) == .success {}
+        return true
+    }
+
+    /// Runs one command on the worker (worker queue). Nil on timeout.
+    private func run(_ cmd: [String: Any], timeout: Double = 2.5) -> String? {
+        guard ensureWorker(), let input,
+              let data = try? JSONSerialization.data(withJSONObject: cmd), var line = String(data: data, encoding: .utf8)
+        else { return nil }
+        line += "\n"
+        input.write(line.data(using: .utf8)!)
+        guard lineReady.wait(timeout: .now() + timeout) == .success else {
+            process?.terminate(); process = nil          // stuck (a dialog, a hung app): start fresh next time
+            return nil
+        }
+        linesLock.lock(); defer { linesLock.unlock() }
+        return lines.isEmpty ? nil : lines.removeFirst()
+    }
+
+    private func touch() {
+        idleWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.process?.terminate(); self?.process = nil }
+        idleWork = w
+        queue.asyncAfter(deadline: .now() + 60, execute: w)
+    }
+
+    func send(_ cmd: [String: Any], reply: @escaping (String?) -> Void) {
+        queue.async { [self] in reply(run(cmd)); touch() }
+    }
+
+    /// For rapid position updates: drops any that were overtaken.
+    func sendLatest(_ cmd: [String: Any]) {
+        latestLock.lock()
+        latest = cmd
+        let start = !latestBusy
+        latestBusy = true
+        latestLock.unlock()
+        guard start else { return }
+        queue.async { [self] in
+            while true {
+                latestLock.lock()
+                guard let c = latest else { latestBusy = false; latestLock.unlock(); break }
+                latest = nil
+                latestLock.unlock()
+                _ = run(c, timeout: 1.0)
+            }
+            touch()
+        }
+    }
+
+    /// Starts the worker ahead of time (when a seek may be coming).
+    func warm() { queue.async { [self] in _ = ensureWorker(); touch() } }
 }

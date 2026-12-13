@@ -20,6 +20,26 @@ enum SystemActions {
         post(down: false)
     }
 
+    /// The Mac's own level keys. Pressing them (with ⌥⇧ for quarter steps)
+    /// makes macOS change the level and show its own pop-up, exactly as the
+    /// keyboard does. One press is 1/64 of the range.
+    enum LevelKey { case volume, brightness, keyboardLight }
+    static func levelKey(_ key: LevelKey, up: Bool) {
+        let code: Int32
+        switch key {
+        case .volume: code = up ? 0 : 1
+        case .brightness: code = up ? 2 : 3
+        case .keyboardLight: code = up ? 21 : 22
+        }
+        for down in [true, false] {
+            var flags = NSEvent.ModifierFlags(rawValue: down ? 0xA00 : 0xB00)
+            flags.formUnion([.option, .shift])
+            let data1 = Int((code << 16) | ((down ? 0xA : 0xB) << 8))
+            NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+                               context: nil, subtype: 8, data1: data1, data2: -1)?.cgEvent?.post(tap: .cghidEventTap)
+        }
+    }
+
     static func perform(_ action: CornerAction, controller: EdgeController) {
         switch action {
         case .none:

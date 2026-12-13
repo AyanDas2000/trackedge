@@ -72,3 +72,14 @@ func simLog(_ s: String) {
     if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); try? h.close() }
     else { try? line.write(to: url, atomically: true, encoding: .utf8) }
 }
+
+/// A short status log for diagnosing permissions: ~/Library/Logs/TrackEdge.log.
+func appLog(_ s: String) {
+    let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/TrackEdge.log")
+    if let a = try? FileManager.default.attributesOfItem(atPath: url.path), (a[.size] as? Int ?? 0) > 200_000 {
+        try? FileManager.default.removeItem(at: url)
+    }
+    let line = "\(Date()) \(s)\n"
+    if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); try? h.close() }
+    else { try? line.write(to: url, atomically: true, encoding: .utf8) }
+}

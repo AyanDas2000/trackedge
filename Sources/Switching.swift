@@ -166,7 +166,6 @@ final class BrowserTabs {
 
     private var history: [String: (current: TabRef?, previous: TabRef?)] = [:]
     private var timer: Timer?
-    private var scripts: [String: NSAppleScript] = [:]
     private var urls: [String: String] = [:]
 
     /// Address of the tab in front of this browser, as of the last poll.
@@ -180,7 +179,7 @@ final class BrowserTabs {
 
     private func start() {
         guard timer == nil else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in self?.poll() }
     }
 
     private func stop() { timer?.invalidate(); timer = nil }
@@ -204,15 +203,26 @@ final class BrowserTabs {
         """
     }
 
+    private let pollQueue = DispatchQueue(label: "trackedge.tabpoll", qos: .utility)
+    private var polling = false
+
+    /// Asks the browser in front which tab it shows. Runs off the main
+    /// thread: a busy browser can take seconds to answer.
     private func poll() {
-        guard let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, Self.supports(bundle) else { return }
-        let script = scripts[bundle] ?? {
-            let s = NSAppleScript(source: querySource(bundle))!
-            scripts[bundle] = s
-            return s
-        }()
-        var err: NSDictionary?
-        guard let out = script.executeAndReturnError(&err).stringValue, !out.isEmpty else { return }
+        guard !polling, let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, Self.supports(bundle) else { return }
+        polling = true
+        let src = querySource(bundle)
+        pollQueue.async { [weak self] in
+            let out = Self.runOsascript(src, timeout: 1.5)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.polling = false
+                if let out, !out.isEmpty { self.record(out, bundle: bundle) }
+            }
+        }
+    }
+
+    private func record(_ out: String, bundle: String) {
         let parts = out.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
         guard parts.count >= 2 else { return }
         if parts.count == 3 { urls[bundle] = parts[2] }
@@ -333,14 +343,13 @@ final class BrowserTabs {
             end tell
             """
         }
-        var err: NSDictionary?
-        NSAppleScript(source: source)?.executeAndReturnError(&err)
+        DispatchQueue.global(qos: .userInitiated).async { _ = runOsascript(source) }
         if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first {
             RecentApps.activate(app)
         }
     }
 
-    private static func runOsascript(_ source: String) -> String? {
+    static func runOsascript(_ source: String, timeout: Double = 3) -> String? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         p.arguments = ["-e", source]
@@ -348,7 +357,10 @@ final class BrowserTabs {
         p.standardOutput = pipe
         p.standardError = FileHandle.nullDevice
         do { try p.run() } catch { return nil }
+        let killer = DispatchWorkItem { if p.isRunning { p.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        killer.cancel()
         p.waitUntilExit()
 
         guard p.terminationStatus == 0 else { return nil }
@@ -364,7 +376,6 @@ final class BrowserTabs {
     @discardableResult
     func toggle() -> Bool {
         guard let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, Self.supports(bundle) else { return false }
-        poll()
         guard let h = history[bundle], let prev = h.previous, let cur = h.current else { return false }
         let source: String
         if bundle == Self.safari {
@@ -391,9 +402,7 @@ final class BrowserTabs {
             end tell
             """
         }
-        var err: NSDictionary?
-        NSAppleScript(source: source)?.executeAndReturnError(&err)
-        if err != nil { history[bundle] = (cur, nil); return false }
+        DispatchQueue.global(qos: .userInitiated).async { _ = Self.runOsascript(source) }
         history[bundle] = (prev, cur)
         return true
     }
@@ -727,7 +736,11 @@ final class InputFilter {
     /// Uptime of the last ordinary key press (the typing guard reads it).
     private(set) var lastKeyUptime: TimeInterval = 0
 
-    private var tap: CFMachPort?
+    private var tap: CFMachPort?            // keys, scrolling: main thread (they drive the switcher)
+    private var pointerTap: CFMachPort?     // pointer and clicks: own thread, never waits on the app
+    private var pointerThread: Thread?
+    private let clickLock = NSLock()
+    private let clickQueue = DispatchQueue(label: "trackedge.clicks", qos: .userInteractive)
     private var swallowNextUp = false
     private var heldDown: CGEvent?
     private var heldUp: CGEvent?
@@ -736,34 +749,64 @@ final class InputFilter {
     private static let replayMark: Int64 = 0x54524B45
     private var optionTabOpen = false
 
-    var isRunning: Bool { tap.map { CGEvent.tapIsEnabled(tap: $0) } ?? false }
+    var isRunning: Bool {
+        guard let tap, let pointerTap else { return false }
+        return CGEvent.tapIsEnabled(tap: tap) && CGEvent.tapIsEnabled(tap: pointerTap)
+    }
 
     func start() {
         // Creating a tap without permission makes macOS show its permission
         // dialog again; wait until the user has allowed it instead.
-        guard tap == nil, AXIsProcessTrusted() else { return }
-        let types: [CGEventType] = [.scrollWheel, .leftMouseDown, .leftMouseUp, .keyDown, .flagsChanged,
-                                    .mouseMoved, .leftMouseDragged]
-        let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
+        guard AXIsProcessTrusted() else { return }
         let me = Unmanaged.passUnretained(self).toOpaque()
-        guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-                                           eventsOfInterest: mask, callback: { _, type, event, ctx in
+        let callback: CGEventTapCallBack = { _, type, event, ctx in
             guard let ctx else { return Unmanaged.passUnretained(event) }
             return Unmanaged<InputFilter>.fromOpaque(ctx).takeUnretainedValue().handle(type, event)
-        }, userInfo: me) else { return }
-        tap = port
-        let src = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), src, .commonModes)
-        CGEvent.tapEnable(tap: port, enable: true)
+        }
+        func mask(_ types: [CGEventType]) -> CGEventMask { types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) } }
+
+        if tap == nil, let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                                  eventsOfInterest: mask([.scrollWheel, .keyDown, .flagsChanged]),
+                                                  callback: callback, userInfo: me) {
+            tap = port
+            CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0), .commonModes)
+            CGEvent.tapEnable(tap: port, enable: true)
+        }
+        if pointerTap == nil, let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                                         eventsOfInterest: mask([.mouseMoved, .leftMouseDragged, .leftMouseDown, .leftMouseUp]),
+                                                         callback: callback, userInfo: me) {
+            pointerTap = port
+            let t = Thread {
+                CFRunLoopAddSource(CFRunLoopGetCurrent(), CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0), .commonModes)
+                CGEvent.tapEnable(tap: port, enable: true)
+                CFRunLoopRun()
+            }
+            t.name = "TrackEdge pointer filter"
+            t.qualityOfService = .userInteractive
+            t.start()
+            pointerThread = t
+        }
+    }
+
+    /// Starts the tap, or revives it if macOS switched it off or dropped it.
+    func ensureRunning() {
+        if let t = tap, !CFMachPortIsValid(t) { tap = nil; appLog("key filter was dropped; starting again") }
+        if let t = pointerTap, !CFMachPortIsValid(t) { pointerTap = nil; appLog("pointer filter was dropped; starting again") }
+        for t in [tap, pointerTap].compactMap({ $0 }) where !CGEvent.tapIsEnabled(tap: t) { CGEvent.tapEnable(tap: t, enable: true) }
+        if tap == nil || pointerTap == nil {
+            start()
+            if tap == nil || pointerTap == nil { appLog("input filter could not start (macOS refused the event tap)") }
+        }
     }
 
     private func releaseHeldClick() {
+        clickLock.lock(); defer { clickLock.unlock() }
         guard let down = heldDown else { return }
         let waited = ProcessInfo.processInfo.systemUptime - holdStart
         let doubled = doubleTapSince(holdStart)
         // Keep waiting while a second tap may still come or is under way.
         if !doubled && waited < 0.8 && (waited < secondTapWindow() || fingerDown()) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in self?.releaseHeldClick() }
+            clickQueue.asyncAfter(deadline: .now() + 0.03) { [weak self] in self?.releaseHeldClick() }
             return
         }
         let up = heldUp
@@ -782,7 +825,7 @@ final class InputFilter {
         let pass = Unmanaged.passUnretained(event)
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            for t in [tap, pointerTap].compactMap({ $0 }) where !CGEvent.tapIsEnabled(tap: t) { CGEvent.tapEnable(tap: t, enable: true) }
             return pass
 
         case .mouseMoved, .leftMouseDragged:
@@ -850,6 +893,7 @@ final class InputFilter {
 
         case .leftMouseDown:
             if event.getIntegerValueField(.eventSourceUserData) == Self.replayMark { return pass }
+            clickLock.lock(); defer { clickLock.unlock() }
             switch clickDecision() {
             case .pass: return pass
             case .drop: swallowNextUp = true; return nil
@@ -860,12 +904,13 @@ final class InputFilter {
                 heldUp = nil
                 holdStart = ProcessInfo.processInfo.systemUptime
                 swallowNextUp = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in self?.releaseHeldClick() }
+                clickQueue.asyncAfter(deadline: .now() + 0.03) { [weak self] in self?.releaseHeldClick() }
                 return nil
             }
 
         case .leftMouseUp:
             if event.getIntegerValueField(.eventSourceUserData) == Self.replayMark { return pass }
+            clickLock.lock(); defer { clickLock.unlock() }
             if swallowNextUp {
                 swallowNextUp = false
                 if heldDown != nil { heldUp = event.copy() }

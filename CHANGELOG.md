@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Volume, brightness (built-in screen) and keyboard light now go through the Mac's own keys in quarter steps, so macOS shows its own pop-up. TrackEdge's pop-up is only used where macOS has none (external monitors over DDC) or when "TrackEdge colours" is picked.
+- Fixed: the pointer could lag by seconds. The pointer filter ran on the main thread, which waited on browsers answering tab questions. It now has its own thread, and browsers are asked in the background.
+- The input filter restarts itself if macOS drops it, and logs its state to ~/Library/Logs/TrackEdge.log.
+- Settings shows the Accessibility state live.
+- Seeking reworked: speed-based (slow slides move seconds, quick swipes cross the track), counts the whole swipe, exact for Spotify and Music through one long-lived scripting helper, exact for browser videos when the browser allows JavaScript from Apple Events, 5-second key steps otherwise.
 - 11 recorded click sounds to choose from (watch, scroll wheels, pens, switches and more; all CC0), next to the three made by the app. Picking one plays it.
 - The pointer stays put and stray clicks are dropped while a finger works an edge, from the moment it lands there. The old freeze did nothing while TrackEdge was in the background.
 - The window strip covers every Space, grouped by app, with each browser opened out into all its tabs.

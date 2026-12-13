@@ -40,9 +40,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
                 AXIsProcessTrustedWithOptions(opts)
             }
-            Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
-                if AXIsProcessTrusted() { self?.controller.input.start(); t.invalidate() }
-            }
+        }
+        // Keeps the input filter alive: starts it once Accessibility is
+        // allowed, and brings it back if macOS ever drops it.
+        var lastState = ""
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let trusted = AXIsProcessTrusted()
+            if trusted { self.controller.input.ensureRunning() }
+            let state = "accessibility \(trusted ? "allowed" : "NOT allowed"), input filter \(self.controller.input.isRunning ? "running" : "off")"
+            if state != lastState { appLog(state); lastState = state }
         }
         LoginModel.shared.refreshLocation()
         if firstRun {
@@ -177,6 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             settingsWindow = w
         }
         // Show in the Dock and ⌘Tab while settings are open.
+        OnboardingModel.shared.startWatching()
         rememberFrontApp()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
@@ -189,6 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if !stillOpen {
             NSApp.setActivationPolicy(.accessory)
             // Without this, TrackEdge keeps focus with no window and typing goes nowhere.
+            OnboardingModel.shared.stopWatching()
             if NSApp.isActive, let app = previousApp, !app.isTerminated { app.activate() }
             else if NSApp.isActive { NSApp.hide(nil) }
             previousApp = nil

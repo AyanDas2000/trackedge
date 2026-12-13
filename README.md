@@ -27,7 +27,7 @@ Slide **one finger** along an edge of the trackpad. Normal pointing, scrolling a
 | **Left**: brightness | slide up / down | Changes the screen your pointer is on, including external monitors (DDC/CI, Apple Silicon) |
 | | double-tap | Brightest, dimmest or your own level, and back |
 | **Top**: keyboard light | slide sideways | Keyboard backlight, no F-keys needed |
-| | …with music or video in front | **Seeks through it instead**: Spotify and Music to the exact second with a timeline, video players and YouTube, Netflix and other media sites in 5-second steps. Double-tap plays or pauses |
+| | …with music or video in front | **Scrubs through it instead**: slow slides move seconds, quick swipes jump far. Spotify and Music to the exact second; browser videos exactly when the browser allows JavaScript from Apple Events, else in 5-second steps. Double-tap plays or pauses |
 | | double-tap | Lights off, and back |
 | **Bottom**: windows & tabs | flick right | **Back to the window you just left.** Flick again to return: a one-move toggle, like a quick Alt+Tab on Windows |
 | | slide right and keep going | **One strip of every window and every browser tab**, grouped by app. Slide left or right to move through it, lift to switch, slide back to the start to cancel |

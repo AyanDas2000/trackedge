@@ -250,6 +250,7 @@ struct TrackpadPicture: View {
 struct OverviewPage: View {
     @AppStorage(Key.enabled) var enabled = true
     @ObservedObject var login = LoginModel.shared
+    @ObservedObject var perms = OnboardingModel.shared   // re-checks Accessibility every second
 
     var body: some View {
         Form {
@@ -272,9 +273,9 @@ struct OverviewPage: View {
                 HowRow(symbol: "macwindow.on.rectangle", action: .windows, text: "Flick right along the bottom: back to your last window. Keep sliding for older ones. Flick left: last browser tab. Double-tap: all windows.")
             }
             Section("Status") {
-                StatusRow(ok: AXIsProcessTrusted(), text: AXIsProcessTrusted() ? "Accessibility allowed" : "Accessibility not allowed yet: switching windows, the switcher's scrolling and the typing guard need it",
-                          button: AXIsProcessTrusted() ? nil : "Open Settings", url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-                if !AXIsProcessTrusted() {
+                StatusRow(ok: perms.axTrusted, text: perms.axTrusted ? "Accessibility allowed" : "Accessibility not allowed yet: switching windows, the switcher's scrolling, the typing guard and keeping the pointer still need it",
+                          button: perms.axTrusted ? nil : "Open Settings", url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+                if !perms.axTrusted {
                     Text("Already switched on in that list? macOS keeps the permission of an older copy. Select TrackEdge, remove it with −, then add it again with +.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -458,7 +459,9 @@ struct BacklightPage: View {
             Section { PageHeader(page: .backlight, text: "The keyboard's own light. Works without the F-keys.") }
             Section("Music and video") {
                 Toggle("Seek through music or video when it's in front", isOn: $seek)
-                Text("With Spotify, Music, a video player, or YouTube, Netflix and other media sites in front, this edge moves through the timeline instead: Spotify and Music exactly, others in 5-second steps. Double-tap plays or pauses. Anywhere else it's the keyboard light.")
+                Text("Only for the app in front. Slow slides move a few seconds, quick ones jump far. Spotify and Music move to the exact second. Double-tap plays or pauses. Anywhere else this edge is the keyboard light.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("Videos in a browser (YouTube, Netflix and others) skip in 5-second steps. For smooth scrubbing that pauses under your finger, turn on Allow JavaScript from Apple Events: in Brave or Chrome under View › Developer, in Safari under Develop (Settings › Advanced › Show features for web developers). It lets apps you've allowed to control the browser run scripts in its pages.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {

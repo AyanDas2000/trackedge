@@ -559,11 +559,16 @@ final class MacLevelBar: NSView {
 
     func set(_ v: Float, animated: Bool) {
         target = CGFloat(min(max(v, 0), 1))
-        guard animated else { shown = target; needsDisplay = true; return }
+        // Under a moving finger the fill follows at once; only big jumps
+        // (mute, a double-tap) glide.
+        guard animated, abs(target - shown) > 0.15 else {
+            timer?.invalidate(); timer = nil
+            shown = target; needsDisplay = true; displayIfNeeded(); return
+        }
         guard timer == nil else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 120, repeats: true) { [weak self] t in
             guard let self else { t.invalidate(); return }
-            self.shown += (self.target - self.shown) * 0.28
+            self.shown += (self.target - self.shown) * 0.4
             if abs(self.target - self.shown) < 0.002 { self.shown = self.target; t.invalidate(); self.timer = nil }
             self.needsDisplay = true
         }
