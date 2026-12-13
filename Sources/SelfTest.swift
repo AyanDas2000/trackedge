@@ -91,6 +91,17 @@ enum SelfTest {
         check("double-tap on the right edge", run(tap1 + tap2).contains(.doubleTap(.right)))
         let slow2 = path((0.97, 0.5), (0.97, 0.5), duration: 0.08, start: 0.9, id: 2)
         check("two slow taps are not a double-tap", !run(tap1 + slow2).contains(.doubleTap(.right)))
+        let farTap = path((0.97, 0.2), (0.97, 0.2), duration: 0.08, start: 0.25, id: 2)
+        check("two taps far apart on the edge are not a double-tap", !run(tap1 + farTap).contains(.doubleTap(.right)))
+        var palm1 = tap1, palm2 = tap2
+        for i in palm1.indices { for j in palm1[i].touches.indices { palm1[i].touches[j].size = 3; palm1[i].touches[j].major = 22 } }
+        for i in palm2.indices { for j in palm2[i].touches.indices { palm2[i].touches[j].size = 3; palm2[i].touches[j].major = 22 } }
+        check("a palm resting twice is not a double-tap", !run(palm1 + palm2).contains(.doubleTap(.right)))
+        var between = tap1
+        between.append(Frame(t: 0.15, touches: [Touch(id: 9, x: 0.4, y: 0.3, state: 4)]))
+        between.append(Frame(t: 0.17, touches: [Touch(id: 9, x: 0.4, y: 0.3, state: 4), Touch(id: 10, x: 0.6, y: 0.3, state: 4)]))
+        between.append(Frame(t: 0.19, touches: []))
+        check("other contacts between taps cancel a double-tap", !run(between + tap2).contains(.doubleTap(.right)))
         let midTaps = path((0.5, 0.5), (0.5, 0.5), duration: 0.08) + path((0.5, 0.5), (0.5, 0.5), duration: 0.08, start: 0.25, id: 2)
         check("taps in the middle are ignored", run(midTaps).isEmpty)
 

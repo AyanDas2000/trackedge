@@ -256,38 +256,18 @@ final class SwitchPill: FloatingPanel {
 // MARK: - Switcher
 
 final class SwitcherCard: NSView {
-    let icon = NSImageView()
-    let title = FloatingPanel.label(11.5, .semibold)
-    var selected = false { didSet { needsDisplay = true } }
-    var site: String? { didSet { needsDisplay = true } }
+    static let iconSize: CGFloat = 72
+    var icon: NSImage?
     var appIcon: NSImage?
-    /// Tabs or windows that open from this card; shown as a small count.
+    var site: String? { didSet { needsDisplay = true } }
+    /// Tabs or windows that open from this app; a small quiet count.
     var count = 0 { didSet { needsDisplay = true } }
-    /// 0...1: how far the rest that opens this card has got.
-    var rest: CGFloat = 0 { didSet { if rest != oldValue { needsDisplay = true } } }
+    /// A tab or window shown under its app (drawn a little smaller).
+    var isChild = false
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        icon.imageScaling = .scaleProportionallyUpOrDown
-        title.alignment = .center
-        title.maximumNumberOfLines = 2
-        title.lineBreakMode = .byTruncatingTail
-        title.cell?.wraps = true
-        [icon, title].forEach(addSubview)
-    }
+    override var isFlipped: Bool { false }
 
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func layout() {
-        let b = bounds
-        icon.frame = NSRect(x: (b.width - 52) / 2, y: b.height - 68, width: 52, height: 52)
-        icon.isHidden = site != nil
-        title.frame = NSRect(x: 8, y: 10, width: b.width - 16, height: 30)
-    }
-
-    /// A tile for a web page: the site's first letter on a colour taken from
-    /// its name, with the browser's icon in the corner. Nothing is fetched.
+    /// Kept for anything that still wants a stable per-site hue (unused by the strip).
     static func siteColor(_ site: String) -> NSColor {
         var h: UInt32 = 5381
         for c in site.unicodeScalars { h = (h &* 33) &+ c.value }
@@ -296,100 +276,217 @@ final class SwitcherCard: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let b = bounds
-        if selected {
-            let path = NSBezierPath(roundedRect: b.insetBy(dx: 1.5, dy: 1.5), xRadius: 16, yRadius: 16)
-            NSColor.white.withAlphaComponent(0.16).setFill()
-            path.fill()
-            NSColor.white.withAlphaComponent(0.85).setStroke()
-            path.lineWidth = 2
-            path.stroke()
-        }
-        if rest > 0 {
-            // The heads-up: a ring of light runs round the card as the rest goes on.
-            let r = b.insetBy(dx: 1.5, dy: 1.5)
-            let ring = NSBezierPath(roundedRect: r, xRadius: 16, yRadius: 16)
-            let dash = (r.width + r.height) * 2
-            ring.setLineDash([dash * rest, dash], count: 2, phase: 0)
-            ring.lineWidth = 3.5
-            NSColor.controlAccentColor.setStroke()
-            ring.stroke()
+        let size = isChild ? Self.iconSize * 0.82 : Self.iconSize
+        let r = NSRect(x: b.midX - size / 2, y: b.midY - size / 2, width: size, height: size)
+        if let site {
+            // A browser tab: a quiet tile with the site's initial and the browser's badge.
+            let tile = NSBezierPath(roundedRect: r.insetBy(dx: 4, dy: 4), xRadius: 14, yRadius: 14)
+            NSColor.labelColor.withAlphaComponent(0.10).setFill()
+            tile.fill()
+            NSColor.labelColor.withAlphaComponent(0.10).setStroke()
+            tile.lineWidth = 1
+            tile.stroke()
+            let letter = String(site.first ?? "•").uppercased() as NSString
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size * 0.36, weight: .semibold),
+                                                        .foregroundColor: NSColor.labelColor.withAlphaComponent(0.8)]
+            let sz = letter.size(withAttributes: attrs)
+            letter.draw(at: NSPoint(x: r.midX - sz.width / 2, y: r.midY - sz.height / 2), withAttributes: attrs)
+            appIcon?.draw(in: NSRect(x: r.maxX - 24, y: r.minY - 2, width: 26, height: 26))
+        } else {
+            icon?.draw(in: r)
         }
         if count > 1 {
             let label = "\(count)" as NSString
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10.5, weight: .bold),
-                                                        .foregroundColor: NSColor.white]
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .semibold),
+                                                        .foregroundColor: NSColor.secondaryLabelColor]
             let sz = label.size(withAttributes: attrs)
-            let pill = NSRect(x: b.width / 2 + 14, y: b.height - 30, width: max(18, sz.width + 10), height: 17)
-            NSColor(white: 0.38, alpha: 0.95).setFill()
+            let pill = NSRect(x: r.maxX - 12, y: r.maxY - 12, width: max(18, sz.width + 10), height: 17)
+            NSColor.windowBackgroundColor.withAlphaComponent(0.9).setFill()
             NSBezierPath(roundedRect: pill, xRadius: 8.5, yRadius: 8.5).fill()
+            NSColor.separatorColor.setStroke()
+            NSBezierPath(roundedRect: pill.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8).stroke()
             label.draw(at: NSPoint(x: pill.midX - sz.width / 2, y: pill.midY - sz.height / 2), withAttributes: attrs)
         }
-        guard let site else { return }
-        let tile = NSRect(x: (b.width - 52) / 2, y: b.height - 68, width: 52, height: 52)
-        let base = Self.siteColor(site)
-        let p = NSBezierPath(roundedRect: tile, xRadius: 13, yRadius: 13)
-        NSGradient(starting: base.blended(withFraction: 0.25, of: .white) ?? base, ending: base)?.draw(in: p, angle: -90)
-        let letter = String(site.first ?? "•").uppercased() as NSString
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 24, weight: .bold), .foregroundColor: NSColor.white]
-        let sz = letter.size(withAttributes: attrs)
-        letter.draw(at: NSPoint(x: tile.midX - sz.width / 2, y: tile.midY - sz.height / 2), withAttributes: attrs)
-        appIcon?.draw(in: NSRect(x: tile.maxX - 16, y: tile.minY - 6, width: 22, height: 22))
     }
 }
 
-/// The switcher strip: every window, browser windows opened out into tabs,
-/// grouped by window with the app's name under each group. The pick stays
-/// centred and the strip glides under it.
+/// The soft rounded square behind the picked item, like the Mac's own ⌘Tab.
+/// While you rest on an app it also draws the thin ring that fills up.
+final class SwitcherHighlight: NSView {
+    var rest: CGFloat = 0 { didSet { if rest != oldValue { needsDisplay = true } } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let r = bounds.insetBy(dx: 1, dy: 1)
+        let path = NSBezierPath(roundedRect: r, xRadius: 16, yRadius: 16)
+        NSColor.labelColor.withAlphaComponent(0.13).setFill()
+        path.fill()
+        guard rest > 0 else { return }
+        // Starts at top-centre and runs clockwise.
+        let ring = NSBezierPath()
+        let rr = r.insetBy(dx: 0.75, dy: 0.75), rad: CGFloat = 15.25
+        ring.move(to: NSPoint(x: rr.midX, y: rr.maxY))
+        ring.appendArc(from: NSPoint(x: rr.maxX, y: rr.maxY), to: NSPoint(x: rr.maxX, y: rr.minY), radius: rad)
+        ring.appendArc(from: NSPoint(x: rr.maxX, y: rr.minY), to: NSPoint(x: rr.minX, y: rr.minY), radius: rad)
+        ring.appendArc(from: NSPoint(x: rr.minX, y: rr.minY), to: NSPoint(x: rr.minX, y: rr.maxY), radius: rad)
+        ring.appendArc(from: NSPoint(x: rr.minX, y: rr.maxY), to: NSPoint(x: rr.midX, y: rr.maxY), radius: rad)
+        let length = (rr.width + rr.height) * 2
+        ring.setLineDash([length * rest, length * 2], count: 2, phase: 0)
+        ring.lineWidth = 2
+        ring.lineCapStyle = .round
+        NSColor.controlAccentColor.setStroke()
+        ring.stroke()
+    }
+}
+
+/// The switcher, in the Mac's own ⌘Tab manner: one row of app icons on glass,
+/// a soft highlight that glides to the pick, and its name underneath. Resting
+/// on an app opens its tabs or windows right after it, set off by hairlines.
 final class SwitcherPanel: FloatingPanel {
     private let clip = NSView()
     private let strip = NSView()
+    private let highlight = SwitcherHighlight()
     private var cards: [SwitcherCard] = []
-    private var groupLabels: [NSTextField] = []
-    private var groupLines: [NSView] = []
+    private var dividers: [NSView] = []
     private var items: [SwitchItem] = []
-    private let headline = FloatingPanel.label(17, .semibold)
-    private let subline = FloatingPanel.label(12, .medium, alpha: 0.6)
-    private let footer = FloatingPanel.label(11, .medium, alpha: 0.45)
-    private let counter = FloatingPanel.label(11, .semibold, alpha: 0.45, mono: true)
-    private let cardW: CGFloat = 112, cardH: CGFloat = 108, gap: CGFloat = 6, groupGap: CGFloat = 18, pad: CGFloat = 20
-    private let width: CGFloat = 820
+    private let name = NSTextField(labelWithString: "")
+    private let detail = NSTextField(labelWithString: "")
+    private let cell: CGFloat = 96, gap: CGFloat = 4, groupGap: CGFloat = 14, pad: CGFloat = 18
+    private var width: CGFloat = 600
     private var xs: [CGFloat] = []
     private let preview = NSImageView()
     private let previewTile = PreviewTile()
-    private var previewH: CGFloat { WindowPreview.shared.enabled || forcePreview ? 210 : 0 }
-    /// For demo renders.
+    private var previewH: CGFloat { WindowPreview.shared.enabled || forcePreview ? 200 : 0 }
     var forcePreview = false
     var demoPreview: NSImage?
     private var selectedIndex = 0
+    private var rowY: CGFloat { 52 }
 
     init() {
-        super.init(size: NSSize(width: 820, height: 268))
-        let bg = glass(radius: 30)
+        super.init(size: NSSize(width: 600, height: 170), dark: false)
+        let bg = glass(radius: 26)
         clip.wantsLayer = true
         clip.layer?.masksToBounds = true
         strip.wantsLayer = true
         clip.addSubview(strip)
-        headline.alignment = .center
-        headline.lineBreakMode = .byTruncatingTail
-        subline.alignment = .center
-        footer.alignment = .center
-        counter.alignment = .right
+        strip.addSubview(highlight)
+        for l in [name, detail] {
+            l.alignment = .center
+            l.lineBreakMode = .byTruncatingTail
+            l.maximumNumberOfLines = 1
+        }
+        name.font = .systemFont(ofSize: 13, weight: .medium)
+        name.textColor = .labelColor
+        detail.font = .systemFont(ofSize: 11, weight: .regular)
+        detail.textColor = .secondaryLabelColor
         preview.imageScaling = .scaleProportionallyUpOrDown
         preview.wantsLayer = true
         preview.layer?.cornerRadius = 12
         preview.layer?.masksToBounds = true
-        [clip, headline, subline, footer, counter, preview, previewTile].forEach(bg.addSubview)
+        [clip, name, detail, preview, previewTile].forEach(bg.addSubview)
     }
 
-    /// The rest heads-up on the picked card (0 hides it).
-    func setRest(_ v: CGFloat) {
-        for (i, c) in cards.enumerated() { c.rest = i == selectedIndex ? v : 0 }
+    private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    /// The rest heads-up on the picked app (0 hides it).
+    func setRest(_ v: CGFloat) { highlight.rest = v }
+
+    func present(items: [SwitchItem], selected: Int, on screen: NSScreen, footer text: String) {
+        self.items = items
+        cards.forEach { $0.removeFromSuperview() }
+        dividers.forEach { $0.removeFromSuperview() }
+        dividers = []
+        // Lay the row out: tabs and windows that opened from an app sit between hairlines.
+        xs = []
+        var x: CGFloat = 0
+        func divider(at dx: CGFloat) {
+            let d = NSView(frame: NSRect(x: dx, y: 18, width: 1, height: cell - 36))
+            d.wantsLayer = true
+            d.layer?.backgroundColor = NSColor.separatorColor.cgColor
+            strip.addSubview(d)
+            dividers.append(d)
+        }
+        cards = items.enumerated().map { i, item in
+            if i > 0, item.group != items[i - 1].group {
+                x += groupGap
+                let opens = cards_isChild(item) || cards_isChild(items[i - 1])
+                if opens { divider(at: x - groupGap / 2) }
+            }
+            xs.append(x)
+            let c = SwitcherCard(frame: NSRect(x: x, y: 0, width: cell, height: cell))
+            c.icon = item.icon
+            c.appIcon = item.icon
+            c.site = item.site
+            c.count = item.expandable
+            c.isChild = cards_isChild(item)
+            strip.addSubview(c, positioned: .above, relativeTo: highlight)
+            x += cell + gap
+            return c
+        }
+        let content = max(x - gap, cell)
+        let maxW = min(screen.visibleFrame.width * 0.86, 1100)
+        width = min(max(content + pad * 2, previewH > 0 ? 440 : 260), maxW)
+        let height = rowY + cell + 16 + (previewH > 0 ? previewH + 12 : 0)
+        setContentSize(NSSize(width: width, height: height))
+        clip.frame = NSRect(x: 0, y: rowY, width: width, height: cell)
+        strip.frame = NSRect(x: 0, y: 0, width: max(content, width), height: cell)
+        if content + pad * 2 > width {
+            let fade = CAGradientLayer()
+            fade.frame = clip.bounds
+            fade.startPoint = CGPoint(x: 0, y: 0.5)
+            fade.endPoint = CGPoint(x: 1, y: 0.5)
+            fade.colors = [NSColor.clear.cgColor, NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
+            fade.locations = [0, 0.06, 0.94, 1]
+            clip.layer?.mask = fade
+        } else {
+            clip.layer?.mask = nil
+        }
+        name.frame = NSRect(x: pad, y: 28, width: width - pad * 2, height: 18)
+        detail.frame = NSRect(x: pad, y: 12, width: width - pad * 2, height: 15)
+        place(selected: selected, animated: false)
+        let f = screen.visibleFrame
+        show(at: NSPoint(x: f.midX - width / 2, y: f.midY - height / 2 + f.height * 0.06))
+    }
+
+    /// A tab, or a window listed under its app.
+    private func cards_isChild(_ item: SwitchItem) -> Bool {
+        item.site != nil || (item.groupLabel.hasSuffix(" tabs") || item.groupLabel.hasSuffix(" windows"))
+    }
+
+    func select(_ i: Int) { place(selected: i, animated: true) }
+
+    private func place(selected: Int, animated: Bool) {
+        guard items.indices.contains(selected) else { return }
+        let item = items[selected]
+        selectedIndex = selected
+        highlight.rest = 0
+        name.stringValue = item.title
+        let sub = item.site ?? (cards_isChild(item) ? item.subtitle : (item.expandable > 1 ? item.subtitle.components(separatedBy: " · ").first ?? "" : ""))
+        detail.stringValue = sub
+        updatePreview()
+        let contentW = strip.frame.width
+        var offset: CGFloat
+        if contentW + pad * 2 <= width {
+            offset = -(width - contentW) / 2                      // everything fits: centre the row
+        } else {
+            let target = xs[selected] + cell / 2 - width / 2
+            offset = min(max(target, -pad), contentW - width + pad)
+        }
+        let hl = NSRect(x: xs[selected] + 4, y: 4, width: cell - 8, height: cell - 8)
+        let animate = animated && !reduceMotion
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = animate ? 0.2 : 0
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.9, 0.3, 1)
+            ctx.allowsImplicitAnimation = true
+            (animate ? strip.animator() : strip).frame.origin.x = -offset
+            (animate ? highlight.animator() : highlight).frame = hl
+        }
     }
 
     private func updatePreview() {
         guard previewH > 0, items.indices.contains(selectedIndex) else { preview.isHidden = true; previewTile.isHidden = true; return }
         let item = items[selectedIndex]
-        let box = NSRect(x: (width - 360) / 2, y: 262, width: 360, height: previewH - 22)
+        let top = rowY + cell + 16
+        let box = NSRect(x: (width - 360) / 2, y: top, width: 360, height: previewH - 8)
         func showImage(_ img: NSImage) {
             let a = img.size.width / max(img.size.height, 1)
             var w = box.width, h = w / a
@@ -406,97 +503,10 @@ final class SwitcherPanel: FloatingPanel {
                 if self?.selectedIndex == index { showImage(img) }
             }) { showImage(img); return }
         }
-        // No live picture (a tab that isn't showing, or not ready yet): a calm card instead.
         preview.isHidden = true
-        previewTile.frame = box.insetBy(dx: 40, dy: 10)
+        previewTile.frame = box.insetBy(dx: 50, dy: 14)
         previewTile.item = item
         previewTile.isHidden = false
-    }
-
-    func present(items: [SwitchItem], selected: Int, on screen: NSScreen, footer text: String) {
-        self.items = items
-        cards.forEach { $0.removeFromSuperview() }
-        groupLabels.forEach { $0.removeFromSuperview() }
-        groupLines.forEach { $0.removeFromSuperview() }
-        groupLabels = []; groupLines = []
-        let height: CGFloat = 268 + previewH
-        setContentSize(NSSize(width: width, height: height))
-        headline.frame = NSRect(x: pad + 40, y: 268 - 46, width: width - pad * 2 - 80, height: 22)
-        subline.frame = NSRect(x: pad + 40, y: 268 - 66, width: width - pad * 2 - 80, height: 16)
-        counter.frame = NSRect(x: width - pad - 60, y: height - 42, width: 52, height: 16)
-        clip.frame = NSRect(x: 0, y: 40, width: width, height: cardH + 34)
-        let fade = CAGradientLayer()
-        fade.frame = clip.bounds
-        fade.startPoint = CGPoint(x: 0, y: 0.5)
-        fade.endPoint = CGPoint(x: 1, y: 0.5)
-        fade.colors = [NSColor.clear.cgColor, NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
-        fade.locations = [0, 0.07, 0.93, 1]
-        clip.layer?.mask = fade
-        footer.frame = NSRect(x: pad, y: 14, width: width - pad * 2, height: 16)
-        footer.stringValue = text
-
-        // Lay the cards out once; groups get a wider gap and a label underneath.
-        xs = []
-        var x: CGFloat = 0
-        var groupStart = 0
-        func closeGroup(_ end: Int) {
-            guard end > groupStart else { return }
-            let x0 = xs[groupStart], x1 = xs[end - 1] + cardW
-            let label = FloatingPanel.label(10.5, .semibold, alpha: 0.5)
-            label.stringValue = items[groupStart].groupLabel.uppercased()
-            label.alignment = .center
-            label.lineBreakMode = .byTruncatingTail
-            label.frame = NSRect(x: x0, y: 0, width: x1 - x0, height: 14)
-            let line = NSView(frame: NSRect(x: x0 + 10, y: 18, width: x1 - x0 - 20, height: 1))
-            line.wantsLayer = true
-            line.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.18).cgColor
-            strip.addSubview(label); strip.addSubview(line)
-            groupLabels.append(label); groupLines.append(line)
-        }
-        cards = items.enumerated().map { i, item in
-            if i > 0 && item.group != items[i - 1].group { closeGroup(i); groupStart = i; x += groupGap }
-            xs.append(x)
-            let c = SwitcherCard(frame: NSRect(x: x, y: 26, width: cardW, height: cardH))
-            c.icon.image = item.icon
-            c.appIcon = item.icon
-            c.site = item.site
-            c.count = item.expandable
-            c.title.stringValue = item.title
-            strip.addSubview(c)
-            x += cardW + gap
-            return c
-        }
-        closeGroup(items.count)
-        strip.frame = NSRect(x: 0, y: 0, width: max(x, width), height: cardH + 34)
-        place(selected: selected, animated: false)
-        let f = screen.visibleFrame
-        show(at: NSPoint(x: f.midX - width / 2, y: f.midY - height / 2 + f.height * 0.08))
-    }
-
-    func select(_ i: Int) { place(selected: i, animated: true) }
-
-    private func place(selected: Int, animated: Bool) {
-        guard items.indices.contains(selected) else { return }
-        let item = items[selected]
-        selectedIndex = selected
-        updatePreview()
-        headline.stringValue = item.title
-        subline.stringValue = item.subtitle
-        counter.stringValue = "\(selected + 1)/\(items.count)"
-        // Centre the pick, but don't scroll past either end.
-        let target = xs[selected] + cardW / 2 - width / 2
-        let maxOffset = max(0, strip.frame.width - width + pad)
-        let offset = min(max(target, -pad), maxOffset)
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = animated ? 0.22 : 0
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
-            ctx.allowsImplicitAnimation = true
-            (animated ? strip.animator() : strip).frame.origin.x = -offset
-            for (i, c) in cards.enumerated() {
-                c.selected = i == selected
-                (animated ? c.animator() : c).alphaValue = i == selected ? 1 : 0.62
-            }
-        }
     }
 
     func dismiss() { hide(after: 0) }
@@ -511,25 +521,26 @@ final class PreviewTile: NSView {
         guard let item else { return }
         let b = bounds
         let card = NSBezierPath(roundedRect: b, xRadius: 14, yRadius: 14)
-        NSColor.white.withAlphaComponent(0.06).setFill()
+        NSColor.labelColor.withAlphaComponent(0.06).setFill()
         card.fill()
-        NSColor.white.withAlphaComponent(0.12).setStroke()
+        NSColor.separatorColor.setStroke()
         card.lineWidth = 1
         card.stroke()
-        let iconRect = NSRect(x: b.midX - 30, y: b.midY - 6, width: 60, height: 60)
+        let iconRect = NSRect(x: b.midX - 28, y: b.midY - 10, width: 56, height: 56)
         if let site = item.site {
+            NSColor.labelColor.withAlphaComponent(0.10).setFill()
+            NSBezierPath(roundedRect: iconRect, xRadius: 13, yRadius: 13).fill()
             let letter = String(site.first ?? "•").uppercased() as NSString
-            NSColor(white: 0.32, alpha: 1).setFill()
-            NSBezierPath(roundedRect: iconRect, xRadius: 15, yRadius: 15).fill()
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 30, weight: .semibold), .foregroundColor: NSColor.white.withAlphaComponent(0.85)]
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 24, weight: .semibold),
+                                                        .foregroundColor: NSColor.labelColor.withAlphaComponent(0.8)]
             let sz = letter.size(withAttributes: attrs)
             letter.draw(at: NSPoint(x: iconRect.midX - sz.width / 2, y: iconRect.midY - sz.height / 2), withAttributes: attrs)
         } else {
             item.icon.draw(in: iconRect)
         }
         let sub = (item.site ?? item.subtitle) as NSString
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13, weight: .medium),
-                                                    .foregroundColor: NSColor.white.withAlphaComponent(0.75)]
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .regular),
+                                                    .foregroundColor: NSColor.secondaryLabelColor]
         let sz = sub.size(withAttributes: attrs)
         sub.draw(at: NSPoint(x: b.midX - min(sz.width, b.width - 20) / 2, y: b.midY - 34), withAttributes: attrs)
     }

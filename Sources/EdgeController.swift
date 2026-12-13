@@ -183,11 +183,22 @@ final class EdgeController {
         DispatchQueue.main.async { LiveZones.views.allObjects.forEach { ($0 as? LiveZoneHost)?.configure() } }
     }
 
+    /// Taps are easy to make by accident while typing (a palm, a brush near
+    /// the edge), so they wait longer after the last key than slides do.
+    private func typedRecently() -> Bool {
+        guard Prefs.d.bool(forKey: Key.typingGuard) else { return false }
+        let ms = max(1.5, Double(Prefs.d.integer(forKey: Key.typingGuardMs)) / 1000)
+        return ProcessInfo.processInfo.systemUptime - input.lastKeyUptime < ms
+    }
+
     /// Runs on the framework thread when a slide is about to engage.
     private func mayActivate() -> Bool {
         if Prefs.d.bool(forKey: Key.typingGuard) {
             let ms = Double(Prefs.d.integer(forKey: Key.typingGuardMs)) / 1000
-            if ProcessInfo.processInfo.systemUptime - input.lastKeyUptime < ms { return false }
+            if ProcessInfo.processInfo.systemUptime - input.lastKeyUptime < ms {
+                if Prefs.d.bool(forKey: Key.allowSimulation) { simLog("slide refused: typing") }
+                return false
+            }
         }
         let flags = CGEventSource.flagsState(.combinedSessionState)
         switch Prefs.d.string(forKey: Key.activationKey) {
@@ -287,6 +298,7 @@ final class EdgeController {
             break
         case let .doubleTap(edge):
             activeDevice = device
+            if typedRecently() { appLog("double-tap ignored: typing"); return }
             if Prefs.action(edge) == .backlight, MediaSeek.target(tabs: switcher.tabs) != nil {
                 SystemActions.media(.play)
                 haptic(.action)
@@ -295,6 +307,7 @@ final class EdgeController {
             doubleTap(Prefs.action(edge))
         case let .cornerDoubleTap(corner):
             activeDevice = device
+            if typedRecently() { appLog("corner double-tap ignored: typing"); return }
             haptic(.action)
             SystemActions.perform(Prefs.cornerAction(corner), controller: self)
         }

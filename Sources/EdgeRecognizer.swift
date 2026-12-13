@@ -62,7 +62,14 @@ final class EdgeRecognizer {
     private enum TapTarget: Equatable { case edge(Edge), corner(Corner) }
 
     private var phase: Phase = .idle
-    private var lastTap: (target: TapTarget, time: Double)?
+    private var lastTap: (target: TapTarget, time: Double, x: Float, y: Float)?
+    /// Biggest contact seen during the current touch (palm check).
+    private var touchSize: Float = 0
+    private var touchMajor: Float = 0
+    /// Contacts this large are a palm or thumb resting, never a tap.
+    static let palmSize: Float = 2.4, palmMajor: Float = 21
+    /// Last tap sizes, for tuning (read by the controller's log).
+    private(set) var lastTapSize: (Float, Float) = (0, 0)
 
     var isActive: Bool { if case .active = phase { return true } else { return false } }
     /// A single finger is on an edge or corner zone: it may become a gesture.
@@ -117,22 +124,32 @@ final class EdgeRecognizer {
         case .idle:
             if down.count == 1 {
                 let t = down[0]
+                touchSize = t.size; touchMajor = t.major
                 let candidates = zones(x: t.x, y: t.y).filter { config.enabled.contains($0) || config.tapEdges.contains($0) }
                 let c = corner(x: t.x, y: t.y).flatMap { config.corners.contains($0) ? $0 : nil }
+                if candidates.isEmpty && c == nil { lastTap = nil }   // a touch elsewhere breaks a double-tap
                 phase = candidates.isEmpty && c == nil
                     ? .rejected
                     : .tracking(id: t.id, startX: t.x, startY: t.y, startTime: time, candidates: candidates, corner: c, maxMove: 0)
             } else if down.count > 1 {
                 phase = .rejected
+                lastTap = nil              // a second contact (palm, thumb) breaks a double-tap
             }
 
         case let .tracking(id, sx, sy, st, candidates, corner, maxMove):
             if down.isEmpty {
-                if time - st <= config.tapMaxDuration && maxMove <= config.tapMaxMove {
+                lastTapSize = (touchSize, touchMajor)
+                let palm = touchSize > Self.palmSize || touchMajor > Self.palmMajor
+                if time - st <= config.tapMaxDuration {
+                    appLog(String(format: "tap size %.2f major %.1f at %.2f,%.2f%@", touchSize, touchMajor, sx, sy, palm ? " → palm, ignored" : ""))
+                }
+                if palm { lastTap = nil }
+                if !palm && time - st <= config.tapMaxDuration && maxMove <= config.tapMaxMove {
                     let target: TapTarget? = corner.map { .corner($0) }
                         ?? nearest(candidates.filter { config.tapEdges.contains($0) }, x: sx, y: sy).map { .edge($0) }
                     if let target {
-                        if let last = lastTap, last.target == target, time - last.time <= config.doubleTapGap {
+                        if let last = lastTap, last.target == target, time - last.time <= config.doubleTapGap,
+                           abs(last.x - sx) < 0.07, abs(last.y - sy) < 0.07 {
                             switch target {
                             case let .edge(e): out.append(.doubleTap(e))
                             case let .corner(c): out.append(.cornerDoubleTap(c))
@@ -143,15 +160,16 @@ final class EdgeRecognizer {
                             else if case let .corner(c) = target, let e = nearest(candidates, x: sx, y: sy) ?? edgeFor(c) {
                                 _ = c; out.append(.tap(e))
                             }
-                            lastTap = (target, time)
+                            lastTap = (target, time, sx, sy)
                         }
                     }
                 }
                 phase = .idle
                 break
             }
-            guard down.count == 1, down[0].id == id else { phase = .rejected; break }
+            guard down.count == 1, down[0].id == id else { phase = .rejected; lastTap = nil; break }
             let t = down[0]
+            touchSize = max(touchSize, t.size); touchMajor = max(touchMajor, t.major)
             let dx = t.x - sx, dy = t.y - sy
             let moved = max(maxMove, (dx * dx + dy * dy).squareRoot())
             var remaining: [Edge] = []

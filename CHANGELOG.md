@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The switcher looks and moves like the Mac's own ⌘Tab: one row of app icons on glass, a soft highlight that glides to your pick, its name underneath. Opened tabs sit between hairlines; no coloured tiles. Follows light and dark mode.
+- Fewer accidental taps: double-taps don't count for 1.5 s after typing, the second tap must land where the first did, any other contact cancels it, and palm-sized contacts are ignored.
 - Brightness shows macOS's own pop-up on every screen, external ones included, and even when another app owns the brightness keys.
 - Steady haptics: every tick in a gesture has the strength set in Settings; only the end stop is a notch firmer. Below 20% the ticks come every 2.5%, so quiet volume and dim screens still click under the finger.
 - Calmer switcher colours: muted site tiles, neutral preview card and count badge.

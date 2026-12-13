@@ -34,6 +34,8 @@ struct Touch {
     var x: Float      // 0 = left, 1 = right
     var y: Float      // 0 = bottom, 1 = top
     var state: Int32  // 3 = making contact, 4 = touching
+    var size: Float = 0       // contact area: a fingertip is small, a palm large
+    var major: Float = 0      // long axis of the contact
 
     var isTouching: Bool { state == 3 || state == 4 }
 }
@@ -80,7 +82,8 @@ private let contactCallback: MTContactCallback = { device, fingers, count, times
         let fingers = raw.assumingMemoryBound(to: MTFinger.self)
         for i in 0..<Int(count) {
             let f = fingers[i]
-            touches.append(Touch(id: f.identifier, x: f.normalized.pos.x, y: f.normalized.pos.y, state: f.state))
+            touches.append(Touch(id: f.identifier, x: f.normalized.pos.x, y: f.normalized.pos.y, state: f.state,
+                                 size: f.size, major: f.majorAxis))
         }
     }
     frameHandler?(Int(bitPattern: device), touches, timestamp)
