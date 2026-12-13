@@ -66,6 +66,9 @@ class FloatingPanel: NSPanel {
             g.contentView = content
             contentView = g
             glassView = g
+            // The glass draws its own soft edge; a window shadow on top of it
+            // reads as a dark smear over light backgrounds.
+            hasShadow = false
             let frost = FrostView(frame: content.bounds)
             frost.radius = radius
             frost.autoresizingMask = [.width, .height]
@@ -91,6 +94,8 @@ class FloatingPanel: NSPanel {
 
     private var glassView: NSView?
     private var frostView: FrostView?
+    /// Pop-ups match the Mac's own clear glass; the switcher stays readable.
+    var isPopup = false
     private var glassObserver: NSObjectProtocol?
 
     /// How frosted the glass is (Settings › Feel): clear, standard, frosted
@@ -98,8 +103,15 @@ class FloatingPanel: NSPanel {
     func applyGlassLevel() {
         guard #available(macOS 26.0, *), let g = glassView as? NSGlassEffectView else { return }
         let level = Prefs.d.string(forKey: Key.glassLevel) ?? "standard"
-        g.style = level == "clear" ? .clear : .regular
-        frostView?.amount = level == "frosted" ? 0.6 : level == "solid" ? 0.97 : 0
+        switch level {
+        case "frosted": g.style = .regular; frostView?.amount = 0.6
+        case "solid": g.style = .regular; frostView?.amount = 0.97
+        case "clear": g.style = .clear; frostView?.amount = 0
+        // Standard: pop-ups are the Mac's own clear glass; panels the regular glass.
+        default: g.style = isPopup ? .clear : .regular; frostView?.amount = 0
+        }
+        frostView?.edge = level == "frosted" || level == "solid"
+
     }
 
     /// A stretchable rounded-rectangle mask: only the corners keep their shape.
@@ -836,6 +848,7 @@ final class MacCapsuleHUD: FloatingPanel {
         hasShadow = true
         body.glass = glass
         if glass {
+            isPopup = true
             let content = self.glass(radius: 32.5)
             body.frame = content.bounds
             body.autoresizingMask = [.width, .height]
@@ -852,7 +865,8 @@ final class MacCapsuleHUD: FloatingPanel {
         body.level = CGFloat(max(0, min(1, level)))
         body.needsDisplay = true
         let menuBar = max(screen.frame.maxY - screen.visibleFrame.maxY, NSStatusBar.system.thickness)
-        let origin = NSPoint(x: (screen.frame.midX - 152.5).rounded(), y: screen.frame.maxY - menuBar - 9 - 65)
+        let x = body.glass ? screen.frame.maxX - 305 - 10 : (screen.frame.midX - 152.5).rounded()
+        let origin = NSPoint(x: x, y: screen.frame.maxY - menuBar - 9 - 65)
         hideWork?.cancel()
         if !isVisible || frame.origin != origin {
             setFrameOrigin(origin)
@@ -922,7 +936,7 @@ final class GlassModuleHUD: FloatingPanel {
 
     init() {
         super.init(size: Self.size, dark: false)
-        hasShadow = true
+        isPopup = true
         let content = glass(radius: 24)
         body.frame = content.bounds
         body.autoresizingMask = [.width, .height]
@@ -990,11 +1004,18 @@ private final class ModuleBody: NSView {
 /// it looks. Redrawn when light or dark changes.
 final class FrostView: NSView {
     var radius: CGFloat = 20
-    var amount: CGFloat = 0 { didSet { isHidden = amount == 0; needsDisplay = true } }
+    var amount: CGFloat = 0 { didSet { needsDisplay = true } }
+    var edge = false { didSet { needsDisplay = true } }
     override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func draw(_ dirtyRect: NSRect) {
         NSColor.windowBackgroundColor.withAlphaComponent(amount).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+        // A hairline edge when frosted, so the panel holds its shape over white.
+        guard edge else { return }
+        let rim = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius - 0.5, yRadius: radius - 0.5)
+        rim.lineWidth = 1
+        NSColor.labelColor.withAlphaComponent(0.10).setStroke()
+        rim.stroke()
     }
 }

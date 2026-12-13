@@ -25,6 +25,9 @@ enum GlassShots {
         backdrop.level = .floating
         backdrop.isOpaque = true
         let light = Previews.look == .aqua
+        if env["TE_BACKDROP"] == "white" {
+            backdrop.contentView = NSHostingView(rootView: Color.white)
+        } else {
         backdrop.contentView = NSHostingView(rootView: ZStack {
             LinearGradient(colors: light ? [Color(red: 0.80, green: 0.86, blue: 0.97), Color(red: 0.96, green: 0.86, blue: 0.90)]
                                           : [Color(red: 0.10, green: 0.12, blue: 0.24), Color(red: 0.26, green: 0.14, blue: 0.30)],
@@ -33,6 +36,7 @@ enum GlassShots {
             Circle().fill(Color.blue.opacity(0.5)).frame(width: 380).blur(radius: 30).offset(x: 300, y: -140)
             Circle().fill(Color.green.opacity(0.35)).frame(width: 300).blur(radius: 30).offset(x: 120, y: 220)
         })
+        }
         backdrop.orderFrontRegardless()
         keep.append(backdrop)
 
