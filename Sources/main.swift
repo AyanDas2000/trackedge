@@ -1,0 +1,212 @@
+import AppKit
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
+    private var status: NSStatusItem!
+    private var controller: EdgeController!
+    var edgeController: EdgeController? { controller }
+    private var settingsWindow: NSWindow?
+    private let menu = NSMenu()
+    private var reloadWork: DispatchWorkItem?
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        Prefs.registerDefaults()
+        NSApp.applicationIconImage = Icons.drawAppIcon(size: 512)
+        controller = EdgeController()
+        controller.onEnabledChanged = { [weak self] in self?.updateIcon() }
+        controller.start()
+
+        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        status.autosaveName = "TrackEdge"
+        updateIcon()
+        menu.delegate = self
+        status.menu = menu
+
+        // Any settings change, from the window or `defaults write`, applies at once.
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.reloadWork?.cancel()
+            let work = DispatchWorkItem { self?.controller.reloadSettings(); self?.updateIcon() }
+            self?.reloadWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+        }
+
+        // Accessibility powers window switching, the switcher's scrolling,
+        // the typing guard and the click filter. macOS's dialog is shown once
+        // only; after that the menu and the Overview page offer the way in.
+        let firstRun = !Prefs.d.bool(forKey: Key.didFirstRun)
+        if !AXIsProcessTrusted() {
+            if !firstRun && !Prefs.d.bool(forKey: Key.axPrompted) {
+                Prefs.d.set(true, forKey: Key.axPrompted)
+                let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+                AXIsProcessTrustedWithOptions(opts)
+            }
+            Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
+                if AXIsProcessTrusted() { self?.controller.input.start(); t.invalidate() }
+            }
+        }
+        LoginModel.shared.refreshLocation()
+        if firstRun {
+            Prefs.d.set(true, forKey: Key.didFirstRun)
+            if OnboardingModel.inApplications { LoginModel.shared.set(true) }   // lives in the menu bar from now on
+            openOnboarding()
+        }
+    }
+
+    private func updateIcon() {
+        status.button?.image = Icons.menuBar(active: Prefs.enabled)
+        status.button?.toolTip = Prefs.enabled ? "TrackEdge: on" : "TrackEdge: paused (⌃⌥⌘T)"
+    }
+
+    // Rebuilt on every open so the levels are live.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        if !AXIsProcessTrusted() {
+            let allow = NSMenuItem(title: "Allow Accessibility…", action: #selector(openAccessibility), keyEquivalent: "")
+            allow.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
+            allow.target = self
+            menu.addItem(allow)
+            menu.addItem(.separator())
+        }
+        let active = NSMenuItem(title: Prefs.enabled ? "TrackEdge is on" : "TrackEdge is paused",
+                                action: #selector(toggleEnabled), keyEquivalent: "t")
+        active.keyEquivalentModifierMask = [.control, .option, .command]
+        active.state = Prefs.enabled ? .on : .off
+        active.target = self
+        menu.addItem(active)
+        menu.addItem(.separator())
+
+        func info(_ symbol: String, _ text: String) {
+            let item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            item.isEnabled = false
+            menu.addItem(item)
+        }
+        func pct(_ v: Float?) -> String { v.map { "\(Int(($0 * 100).rounded()))%" } ?? "—" }
+        info(Volume.isMuted ? "speaker.slash.fill" : Volume.route.symbol,
+             "Sound  \(Volume.isMuted ? "Muted" : pct(Volume.level))  ·  \(Volume.deviceName)")
+        let screen = Displays.screenUnderCursor
+        info("sun.max.fill", "Display  \(pct(Displays.brightness(Displays.id(of: screen))))  ·  \(screen.localizedName)")
+        if KeyboardBacklight.available { info("light.max", "Keyboard  \(pct(KeyboardBacklight.level))") }
+        menu.addItem(.separator())
+
+        let header = NSMenuItem(title: "Edges", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        for edge in Edge.allCases {
+            let current = Prefs.action(edge)
+            let remembered = EdgeAction(rawValue: Prefs.d.string(forKey: "edge.\(edge.rawValue).last") ?? "") ?? Prefs.defaultActions[edge]!
+            let shown = current == .none ? remembered : current
+            let item = NSMenuItem(title: "\(edge.rawValue.capitalized):  \(shown.label)", action: #selector(toggleEdge(_:)), keyEquivalent: "")
+            item.image = NSImage(systemSymbolName: shown.symbol, accessibilityDescription: nil)
+            item.representedObject = edge.rawValue
+            item.state = current == .none ? .off : .on
+            item.target = self
+            item.isEnabled = Prefs.enabled
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let guide = NSMenuItem(title: "Setup Guide…", action: #selector(openOnboarding), keyEquivalent: "")
+        guide.target = self
+        menu.addItem(guide)
+        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settings.target = self
+        menu.addItem(settings)
+        menu.addItem(NSMenuItem(title: "Quit TrackEdge", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    @objc private func openAccessibility() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+
+    @objc private func toggleEnabled() { controller.toggleEnabled() }
+
+    @objc private func toggleEdge(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let edge = Edge(rawValue: raw) else { return }
+        let current = Prefs.action(edge)
+        if current == .none {
+            let last = Prefs.d.string(forKey: "edge.\(raw).last") ?? Prefs.defaultActions[edge]!.rawValue
+            Prefs.d.set(last, forKey: Key.edgeAction(edge))
+        } else {
+            Prefs.d.set(current.rawValue, forKey: "edge.\(raw).last")
+            Prefs.d.set(EdgeAction.none.rawValue, forKey: Key.edgeAction(edge))
+        }
+    }
+
+    private var onboardingWindow: NSWindow?
+
+    @objc func openOnboarding() {
+        if onboardingWindow == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 560),
+                             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+            w.isMovableByWindowBackground = true
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.contentViewController = NSHostingController(rootView: OnboardingView { [weak w] in w?.close() })
+            w.center()
+            onboardingWindow = w
+        }
+        OnboardingModel.shared.step = OnboardingModel.shared.steps.first ?? .welcome
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate()
+        onboardingWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    @objc func openSettings() {
+        if settingsWindow == nil {
+            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+            w.title = "TrackEdge"
+            w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            w.toolbarStyle = .unified
+            w.setContentSize(NSSize(width: 820, height: 620))
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.center()
+            settingsWindow = w
+        }
+        // Show in the Dock and ⌘Tab while settings are open.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate()
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        let closing = notification.object as? NSWindow
+        let stillOpen = [settingsWindow, onboardingWindow].contains { $0 != nil && $0 !== closing && $0!.isVisible }
+        if !stillOpen { NSApp.setActivationPolicy(.accessory) }
+        DispatchQueue.main.async { LiveZones.refresh() }
+    }
+
+    func windowDidChangeOcclusionState(_ notification: Notification) { LiveZones.refresh() }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openSettings()
+        return true
+    }
+}
+
+// MARK: - Entry
+
+let args = CommandLine.arguments
+if args.contains("--selftest") {
+    exit(SelfTest.run() ? 0 : 1)
+} else if args.contains("--probe") {
+    Probe.run()
+    exit(0)
+} else if let i = args.firstIndex(of: "--make-iconset"), i + 1 < args.count {
+    Icons.writeIconset(to: args[i + 1])
+    exit(0)
+} else if let i = args.firstIndex(of: "--render-previews"), i + 1 < args.count {
+    Previews.run(to: args[i + 1])
+    exit(0)
+} else if let i = args.firstIndex(of: "--sim"), i + 1 < args.count {
+    Simulator.send(args[i + 1])
+    exit(0)
+} else {
+    let app = NSApplication.shared
+    let delegate = AppDelegate()
+    app.delegate = delegate
+    app.setActivationPolicy(.accessory)
+    app.run()
+}

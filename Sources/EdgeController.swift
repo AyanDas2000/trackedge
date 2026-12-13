@@ -1,0 +1,559 @@
+// Connects gestures to actions: levels (volume, brightness, keyboard
+// light), back-and-forth switching (windows, tabs, apps), music, and
+// corner double-taps. Applies every guard: master switch, excluded apps,
+// full screen, typing guard and activation key.
+
+import AppKit
+
+final class EdgeController {
+    let hud = HUDHost()
+    let switcher = Switcher()
+    let input = InputFilter()
+    private(set) var multitouch: MultitouchManager!
+    var onEnabledChanged: () -> Void = {}
+
+    /// Recognizers run on the framework's thread under this lock, so the
+    /// click filter sees an edge tap before the click it causes.
+    private let lock = NSLock()
+    private var recognizers: [Int: EdgeRecognizer] = [:]
+    private var config = RecognizerConfig()
+    // Click filter state, written on the touch thread under `lock`.
+    private var lastSingleTapUptime: TimeInterval = -1
+    private var lastDoubleTapUptime: TimeInterval = -1
+    private var lastGestureEndUptime: TimeInterval = -1
+    private var gestureActive = false
+    private var fingerOnPad = false
+
+    // Cached on the main thread for the framework thread to read.
+    private var frontmostBundle: String?
+    private var blocked = false
+
+    // Slide state (main thread).
+    private var level: Float = 0
+    private var applied: Float = 0
+    private var targets: [CGDirectDisplayID] = []
+    private var hudScreen: NSScreen?
+    private var cursorFrozen = false
+    private var flickAccum: Float = 0
+    private var lastSlideTime: Double = 0
+    private var activeDevice: Int?
+    private var activeEdge: Edge?
+    private var scrubbing = false
+    private var flickDone = false
+
+    // Double-tap "and back" memory.
+    private var volumeBefore: Float?
+    private var brightnessBefore: [CGDirectDisplayID: Float] = [:]
+    private var backlightBefore: Float?
+
+    init() {
+        multitouch = MultitouchManager { [weak self] device, touches, time in
+            self?.frame(device: device, touches: touches, time: time)
+        }
+        switcher.tick = { [weak self] in self?.haptic(.detent) }
+        input.switcher = switcher
+        input.clickDecision = { [weak self] in self?.clickDecision() ?? .pass }
+        input.fingerDown = { [weak self] in
+            guard let self else { return false }
+            return self.lock.withLock { self.fingerOnPad }
+        }
+        input.secondTapWindow = { [weak self] in
+            guard let self else { return 0.4 }
+            return self.lock.withLock { Double(self.config.doubleTapGap) }
+        }
+        input.doubleTapSince = { [weak self] since in
+            guard let self else { return false }
+            return self.lock.withLock { self.lastDoubleTapUptime >= since }
+        }
+        input.onToggleHotkey = { [weak self] in self?.toggleEnabled() }
+        frontmostBundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        reloadSettings()
+    }
+
+    func start() {
+        multitouch.start()
+        input.start()
+        let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.afterWake()
+        }
+        ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.afterWake()
+        }
+        ws.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            self?.frontmostBundle = app?.bundleIdentifier
+            self?.updateBlocked()
+        }
+        ws.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.updateBlocked()
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                               object: nil, queue: .main) { _ in
+            DispatchQueue.global().async { DDC.shared.refresh() }
+        }
+        // Full-screen state can change without an app switch.
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.updateBlocked() }
+        if Prefs.d.bool(forKey: Key.allowSimulation) { Simulator.listen(self) }
+    }
+
+    private func afterWake() {
+        lock.withLock { recognizers.removeAll() }
+        unfreezeCursor()
+        multitouch.scheduleRestart(after: 1.0)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2) { DDC.shared.refresh() }
+    }
+
+    private func updateBlocked() {
+        var b = false
+        if let id = frontmostBundle, Prefs.excludedApps.contains(id) { b = true }
+        if !b, Prefs.d.bool(forKey: Key.pauseInFullScreen), SystemActions.frontmostIsFullScreen() { b = true }
+        lock.withLock { blocked = b }
+    }
+
+    func toggleEnabled() {
+        Prefs.d.set(!Prefs.enabled, forKey: Key.enabled)
+        reloadSettings()
+        onEnabledChanged()
+        hud.show(action: .windows, symbol: Prefs.enabled ? "hand.point.up.left.fill" : "hand.raised.slash.fill",
+                 title: Prefs.enabled ? "TrackEdge on" : "TrackEdge paused",
+                 subtitle: "⌃⌥⌘T switches it on and off", value: nil, on: Displays.screenUnderCursor)
+        hud.hide(after: 1.2)
+    }
+
+    private func hasDoubleTap(_ a: EdgeAction) -> Bool {
+        switch a {
+        case .volume: return Prefs.d.string(forKey: Key.volumeDoubleTap) != "off"
+        case .brightness: return Prefs.d.string(forKey: Key.brightnessDoubleTap) != "off"
+        case .backlight: return Prefs.d.string(forKey: Key.backlightDoubleTap) != "off"
+        case .windows, .apps, .media: return true
+        case .none: return false
+        }
+    }
+
+    private func usable(_ a: EdgeAction) -> Bool {
+        a != .none && !(a == .backlight && !KeyboardBacklight.available)
+    }
+
+    func reloadSettings() {
+        var c = RecognizerConfig()
+        c.edgeWidth = Prefs.float(Key.edgeWidth)
+        c.activation = Prefs.float(Key.activation)
+        c.minContact = Prefs.d.double(forKey: Key.minContact)
+        c.sideExtent = Prefs.sideExtent
+        c.enabled = Set(Edge.allCases.filter { usable(Prefs.action($0)) })
+        c.tapEdges = Set(Edge.allCases.filter { usable(Prefs.action($0)) && hasDoubleTap(Prefs.action($0)) })
+        c.corners = Set(Corner.allCases.filter { Prefs.cornerAction($0) != .none })
+        c.canActivate = { [weak self] in self?.mayActivate() ?? false }
+        lock.withLock {
+            config = c
+            for r in recognizers.values { r.config = c; r.reset() }
+        }
+        let wantsTabs = Prefs.enabled && Prefs.d.bool(forKey: Key.tabsOnFlickLeft)
+            && Edge.allCases.contains { Prefs.action($0) == .windows }
+        if switcher.tabs.isOn != wantsTabs { switcher.tabs.isOn = wantsTabs }
+        updateBlocked()
+        DispatchQueue.main.async { LiveZones.views.allObjects.forEach { ($0 as? LiveZoneHost)?.configure() } }
+    }
+
+    /// Runs on the framework thread when a slide is about to engage.
+    private func mayActivate() -> Bool {
+        if Prefs.d.bool(forKey: Key.typingGuard) {
+            let ms = Double(Prefs.d.integer(forKey: Key.typingGuardMs)) / 1000
+            if ProcessInfo.processInfo.systemUptime - input.lastKeyUptime < ms { return false }
+        }
+        let flags = CGEventSource.flagsState(.combinedSessionState)
+        switch Prefs.d.string(forKey: Key.activationKey) {
+        case "fn": return flags.contains(.maskSecondaryFn)
+        case "leftOption": return flags.rawValue & 0x20 != 0
+        case "rightOption": return flags.rawValue & 0x40 != 0
+        case "control": return flags.contains(.maskControl)
+        default: return true
+        }
+    }
+
+    // MARK: Click filter (event-tap thread)
+
+    /// What to do with a click that macOS is about to deliver:
+    /// - drop: it comes from a double-tap or a slide on an edge;
+    /// - hold: it may be the first tap of a double-tap, so wait and see;
+    /// - pass: an ordinary click.
+    func clickDecision() -> ClickDecision {
+        guard Prefs.d.bool(forKey: Key.ignoreEdgeTaps), Prefs.enabled else { return .pass }
+        let now = ProcessInfo.processInfo.systemUptime
+        return lock.withLock {
+            if gestureActive || now - lastGestureEndUptime < 0.3 || now - lastDoubleTapUptime < 0.45 { return .drop }
+            if now - lastSingleTapUptime < 0.2 { return .hold }
+            return .pass
+        }
+    }
+
+    // MARK: Frames (framework thread)
+
+    /// Also the entry point for simulated frames in end-to-end tests.
+    func frame(device: Int, touches: [Touch], time: Double) {
+        guard Prefs.enabled else { if device == -1 { simLog("disabled") }; return }
+        let events: [GestureEvent] = lock.withLock {
+            if blocked { if device == -1 { simLog("blocked") }; return [] }
+            let r = recognizers[device] ?? {
+                let n = EdgeRecognizer(config: config)
+                recognizers[device] = n
+                return n
+            }()
+            let ev = r.process(touches, time: time)
+            let now = ProcessInfo.processInfo.systemUptime
+            fingerOnPad = touches.contains { $0.isTouching }
+            for e in ev {
+                switch e {
+                case .tap: lastSingleTapUptime = now
+                case .doubleTap, .cornerDoubleTap: lastDoubleTapUptime = now
+                case .began: gestureActive = true
+                case .ended, .cancelled: gestureActive = false; lastGestureEndUptime = now
+                default: break
+                }
+            }
+            return ev
+        }
+        if device == -1 && !events.isEmpty { simLog("events \(events)") }
+        let showZones = LiveZones.watching
+        if events.isEmpty && !showZones { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            for e in events { self.handle(e, device: device) }
+            if showZones { self.updateZonePreview(touches: touches, active: self.activeEdge) }
+        }
+    }
+
+    // MARK: Events (main thread)
+
+    private func handle(_ event: GestureEvent, device: Int) {
+        switch event {
+        case let .began(edge, along):
+            activeEdge = edge
+            activeDevice = device
+            began(edge)
+            if Prefs.action(edge).isLevel { haptic(.engage) }
+            if Prefs.action(edge) == .windows { switcher.prepare() }
+            // Flicks count from the first touch; sliders start from where they engage.
+            if !Prefs.action(edge).isLevel {
+                slide(edge, delta: Prefs.d.bool(forKey: Key.edgeInvert(edge)) ? -along : along, time: 0)
+            }
+        case let .slide(edge, delta, time):
+            slide(edge, delta: Prefs.d.bool(forKey: Key.edgeInvert(edge)) ? -delta : delta, time: time)
+        case let .ended(edge):
+            activeEdge = nil
+            ended(edge, cancelled: false)
+        case let .cancelled(edge):
+            activeEdge = nil
+            ended(edge, cancelled: true)
+        case .tap:
+            break
+        case let .doubleTap(edge):
+            activeDevice = device
+            doubleTap(Prefs.action(edge))
+        case let .cornerDoubleTap(corner):
+            activeDevice = device
+            haptic(.action)
+            SystemActions.perform(Prefs.cornerAction(corner), controller: self)
+        }
+    }
+
+    private func began(_ edge: Edge) {
+        let a = Prefs.action(edge)
+        flickAccum = 0
+        flickDone = false
+        lastSlideTime = 0
+        if a.isLevel, Prefs.d.bool(forKey: Key.freezeCursor) { freezeCursor() }
+        switch a {
+        case .volume:
+            level = Volume.isMuted ? 0 : (Volume.level ?? externalVolumeLevel() ?? 0)
+        case .brightness:
+            let screen = Displays.screenUnderCursor
+            hudScreen = screen
+            targets = brightnessTargets(under: screen)
+            level = Displays.brightness(targets[0]) ?? 0.5
+        case .backlight:
+            level = KeyboardBacklight.level ?? 0
+        case .windows, .apps, .media, .none:
+            return
+        }
+        applied = level
+        showHUD(a)
+    }
+
+    private func slide(_ edge: Edge, delta: Float, time: Double) {
+        let a = Prefs.action(edge)
+        switch a {
+        case .windows, .apps:
+            flickAccum += delta
+            // Right: walk back through windows (one step per 0.09 of travel).
+            // Left on the windows edge: previous browser tab, once per slide.
+            if flickAccum > 0.06 || scrubbing {
+                if !scrubbing {
+                    scrubbing = true
+                    switcher.beginScrub(a == .apps ? .apps : .windows)
+                }
+                let steps = max(0, Int((flickAccum - 0.06) / 0.065) + 1)
+                switcher.scrub(to: flickAccum > 0.03 ? steps : 0)
+            } else if flickAccum < -0.06, !flickDone {
+                flickDone = true
+                if a == .windows && Prefs.d.bool(forKey: Key.tabsOnFlickLeft) {
+                    switcher.previousTab()
+                } else {
+                    switcher.beginScrub(a == .apps ? .apps : .windows)
+                    switcher.scrub(to: 1)
+                    switcher.endScrub()
+                }
+                haptic(.action)
+            }
+            return
+        case .media:
+            flickAccum += delta
+            if !flickDone, abs(flickAccum) > 0.08 {
+                flickDone = true
+                SystemActions.media(flickAccum > 0 ? .next : .previous)
+                haptic(.action)
+                hud.show(action: .media, symbol: flickAccum > 0 ? "forward.fill" : "backward.fill",
+                         title: flickAccum > 0 ? "Next track" : "Previous track", subtitle: "", value: nil,
+                         on: Displays.screenUnderCursor)
+                hud.hide(after: 0.8)
+            }
+            return
+        case .none:
+            return
+        case .volume, .brightness, .backlight:
+            break
+        }
+
+        let flags = CGEventSource.flagsState(.combinedSessionState)
+        let fine = Prefs.d.bool(forKey: Key.fineControl) || (Prefs.d.bool(forKey: Key.shiftFine) && flags.contains(.maskShift))
+        var gain: Float = (edge.isVertical ? 1.25 : 1.0) * Prefs.float(Key.speed) * (fine ? 0.35 : 1)
+        // Acceleration: a quick slide covers more ground, a slow one stays precise.
+        if Prefs.d.bool(forKey: Key.acceleration), !fine, lastSlideTime > 0 {
+            let dt = max(time - lastSlideTime, 0.004)
+            let speed = abs(delta) / Float(dt)          // pad widths per second
+            gain *= min(2.2, max(0.7, 0.7 + speed * 0.9))
+        }
+        lastSlideTime = time
+        level = min(max(level + delta * gain, 0), 1)
+
+        var value = level
+        if let step = Prefs.step { value = (level / step).rounded() * step }
+        if a == .volume { value = min(value, Float(Prefs.d.integer(forKey: Key.volumeMax)) / 100) }
+        if a == .brightness { value = max(value, Float(Prefs.d.integer(forKey: Key.brightnessMin)) / 100) }
+        guard abs(value - applied) > 0.0005 else { return }
+
+        // Detents: every step, or every 10% when sliding smoothly; a firmer
+        // click when the level reaches either end.
+        let detent = Prefs.step ?? 0.1
+        let crossed = Int((value / detent).rounded(.down)) != Int((applied / detent).rounded(.down))
+        let hitEnd = (value <= 0.0005 || value >= 0.9995) && value != applied
+        let previous = applied
+        applied = value
+        switch a {
+        case .volume: setVolume(value)
+        case .brightness: for t in targets { _ = Displays.setBrightness(t, value) }
+        case .backlight: KeyboardBacklight.set(value)
+        default: break
+        }
+        if hitEnd { haptic(.wall) } else if crossed && previous != value { haptic(.detent) }
+        if (crossed || hitEnd) && previous != value {
+            if a == .volume, Prefs.d.bool(forKey: Key.feedbackSound) { SystemActions.playVolumeFeedback() }
+        }
+        showHUD(a)
+    }
+
+    private func ended(_ edge: Edge, cancelled: Bool) {
+        unfreezeCursor()
+        let a = Prefs.action(edge)
+        if scrubbing {
+            scrubbing = false
+            cancelled ? switcher.cancelScrub() : switcher.endScrub()
+        }
+        if a.isLevel { hud.hide(after: 1.0) }
+    }
+
+    private func doubleTap(_ a: EdgeAction) {
+        switch a {
+        case .volume:
+            let mode = Prefs.d.string(forKey: Key.volumeDoubleTap) ?? "mute"
+            if mode == "mute" {
+                Volume.isMuted.toggle()
+            } else if mode != "off" {
+                let preset: Float = mode == "25" ? 0.25 : mode == "50" ? 0.5
+                    : Float(Prefs.d.integer(forKey: Key.volumeCustom)) / 100
+                let current = Volume.level ?? 0
+                if let before = volumeBefore, abs(current - preset) < 0.02 {
+                    setVolume(before)
+                    volumeBefore = nil
+                } else {
+                    volumeBefore = current
+                    setVolume(preset)
+                }
+            }
+            flashVolume()
+        case .brightness:
+            let mode = Prefs.d.string(forKey: Key.brightnessDoubleTap) ?? "max"
+            guard mode != "off" else { return }
+            let screen = Displays.screenUnderCursor
+            hudScreen = screen
+            targets = brightnessTargets(under: screen)
+            let preset: Float = mode == "max" ? 1 : mode == "min" ? max(0.05, Float(Prefs.d.integer(forKey: Key.brightnessMin)) / 100)
+                : Float(Prefs.d.integer(forKey: Key.brightnessCustom)) / 100
+            let key = targets[0]
+            let current = Displays.brightness(key) ?? 0.5
+            if let before = brightnessBefore[key], abs(current - preset) < 0.02 {
+                level = before
+                brightnessBefore[key] = nil
+            } else {
+                brightnessBefore[key] = current
+                level = preset
+            }
+            for t in targets { _ = Displays.setBrightness(t, level) }
+            applied = level
+            showHUD(.brightness)
+            hud.hide(after: 1.2)
+            haptic(.action)
+        case .backlight:
+            let current = KeyboardBacklight.level ?? 0
+            if current > 0.01 {
+                backlightBefore = current
+                KeyboardBacklight.set(0)
+                applied = 0
+            } else {
+                applied = backlightBefore ?? 0.5
+                KeyboardBacklight.set(applied)
+            }
+            showHUD(.backlight)
+            hud.hide(after: 1.2)
+            haptic(.action)
+        case .windows:
+            switcher.openBrowser(.windows)
+            if switcher.isBrowsing { switcher.scheduleCommit(after: 4.0) }
+        case .apps:
+            switcher.openBrowser(.apps)
+            if switcher.isBrowsing { switcher.scheduleCommit(after: 4.0) }
+        case .media:
+            SystemActions.media(.play)
+            haptic(.action)
+            hud.show(action: .media, symbol: "playpause.fill", title: "Play / pause", subtitle: "", value: nil,
+                     on: Displays.screenUnderCursor)
+            hud.hide(after: 0.8)
+        case .none:
+            break
+        }
+    }
+
+    // MARK: Brightness targets
+
+    private func brightnessTargets(under screen: NSScreen) -> [CGDirectDisplayID] {
+        let all = NSScreen.screens.map(Displays.id)
+        switch Prefs.d.string(forKey: Key.brightnessTarget) {
+        case "all": return [Displays.id(of: screen)] + all.filter { $0 != Displays.id(of: screen) }
+        case "builtin": return [all.first { CGDisplayIsBuiltin($0) != 0 } ?? Displays.id(of: screen)]
+        default: return [Displays.id(of: screen)]
+        }
+    }
+
+    // MARK: Volume routing
+
+    /// Monitors playing sound over HDMI/DisplayPort often have no software
+    /// volume; their speakers can be set over DDC instead.
+    private var externalAudioDisplay: CGDirectDisplayID? {
+        guard Volume.route == .display else { return nil }
+        let under = Displays.id(of: Displays.screenUnderCursor)
+        if CGDisplayIsBuiltin(under) == 0, DDC.shared.isControllable(under) { return under }
+        return NSScreen.screens.map(Displays.id).first { CGDisplayIsBuiltin($0) == 0 && DDC.shared.isControllable($0) }
+    }
+
+    private func externalVolumeLevel() -> Float? {
+        guard let d = externalAudioDisplay else { return nil }
+        return DDC.shared.cachedOrRead(d, .volume)
+    }
+
+    private func setVolume(_ v: Float) {
+        if !Volume.set(v), let d = externalAudioDisplay { _ = DDC.shared.set(d, .volume, v) }
+    }
+
+    // MARK: Feedback
+
+    func flashVolume() {
+        applied = Volume.level ?? applied
+        showHUD(.volume)
+        hud.hide(after: 1.2)
+        haptic(.action)
+    }
+
+    private func showHUD(_ a: EdgeAction) {
+        guard Prefs.d.bool(forKey: Key.showHUD) else { return }
+        switch a {
+        case .volume:
+            let route = Volume.route
+            let muted = Volume.isMuted
+            let value = Volume.level ?? (externalAudioDisplay != nil ? applied : nil)
+            let capped = Prefs.d.integer(forKey: Key.volumeMax) < 100 ? " · limit \(Prefs.d.integer(forKey: Key.volumeMax))%" : ""
+            hud.show(action: .volume, symbol: muted ? "speaker.slash.fill" : route.symbol, title: "Volume",
+                     subtitle: (value == nil ? "\(Volume.deviceName) · no volume control" : Volume.deviceName) + capped,
+                     value: value, muted: muted, on: Displays.screenUnderCursor)
+        case .brightness:
+            let screen = hudScreen ?? Displays.screenUnderCursor
+            let main = targets.first ?? Displays.id(of: screen)
+            let controllable = CGDisplayIsBuiltin(main) != 0 || DDC.shared.isControllable(main)
+            let sub = targets.count > 1 ? "All displays" : Displays.name(main) + (controllable ? "" : " · no DDC/CI")
+            hud.show(action: .brightness, symbol: "sun.max.fill", title: "Brightness", subtitle: sub,
+                     value: controllable ? applied : nil, on: screen)
+        case .backlight:
+            hud.show(action: .backlight, symbol: applied < 0.01 ? "light.min" : "light.max", title: "Keyboard light",
+                     subtitle: "Built-in keyboard", value: applied, on: Displays.screenUnderCursor)
+        default:
+            break
+        }
+    }
+
+    enum HapticKind { case engage, detent, wall, action }
+    private var lastHapticUptime: TimeInterval = 0
+
+    /// One click on the trackpad. Detents are rate-limited so a fast slide
+    /// reads as a few crisp clicks rather than a buzz.
+    func haptic(_ kind: HapticKind) {
+        guard Prefs.d.bool(forKey: Key.haptics) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if kind == .detent && now - lastHapticUptime < 0.045 { return }
+        lastHapticUptime = now
+        let base = Int32(max(1, min(6, Prefs.d.integer(forKey: Key.hapticStrength))))
+        let strength: Int32
+        switch kind {
+        case .engage: strength = max(1, base - 1)
+        case .detent: strength = base
+        case .wall, .action: strength = min(6, base + 2)
+        }
+        if !multitouch.tick(deviceKey: activeDevice, strength: strength) {
+            NSHapticFeedbackManager.defaultPerformer.perform(kind == .detent ? .alignment : .generic, performanceTime: .now)
+        }
+    }
+
+    private func freezeCursor() {
+        guard !cursorFrozen else { return }
+        CGAssociateMouseAndMouseCursorPosition(0)
+        cursorFrozen = true
+    }
+
+    private func unfreezeCursor() {
+        guard cursorFrozen else { return }
+        CGAssociateMouseAndMouseCursorPosition(1)
+        cursorFrozen = false
+    }
+
+    // MARK: Zone preview
+
+    private func updateZonePreview(touches: [Touch], active: Edge?) {
+        for v in LiveZones.views.allObjects {
+        v.edgeWidth = Prefs.float(Key.edgeWidth)
+        v.sideExtent = Prefs.sideExtent
+        v.actions = Dictionary(uniqueKeysWithValues: Edge.allCases.map { ($0, usable(Prefs.action($0)) ? Prefs.action($0) : .none) })
+        v.corners = Set(Corner.allCases.filter { Prefs.cornerAction($0) != .none })
+        v.active = active
+        v.touches = touches
+        }
+    }
+}

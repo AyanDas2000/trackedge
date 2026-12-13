@@ -1,0 +1,23 @@
+# Changelog
+
+## 2.0.0
+
+- Any job on any edge: volume, brightness, keyboard light, windows & tabs, apps, music.
+- Windows & tabs: flick for the last window, hold for older ones, flick left for the last browser tab, double-tap for every window. Optional ⌥Tab switcher.
+- Corner double-tap actions.
+- Fine controls: speed, acceleration, step size, haptic strength, volume ceiling, brightness floor, all-screens brightness, reversed edges, zone tuning.
+- Clash guards: master switch and ⌃⌥⌘T, typing guard, activation keys, per-app and full-screen pause.
+- macOS-style Liquid Glass level pop-up, new icon, sidebar settings.
+- Switcher strip: every window and every browser tab in one row, grouped by app; slide to move, lift to switch. Tab lists load in the background.
+- Settings: every choice is visible (tiles and radio buttons, no pop-up menus); edges can be set to Nothing; corner jobs shown on the Edges page.
+- First-run setup guide: move to Applications, permissions with live status, login, live try-it.
+- Live zone view lives inside Settings instead of a floating window.
+- Edge taps no longer click: first taps are held and replayed only if no second tap follows.
+- Crisper haptics: 10% detents, end clicks, engage tick, rate-limited, Try button.
+- Start-at-login follows the app if it moves.
+- Asks for Accessibility only once.
+- Universal build (Apple Silicon and Intel).
+
+## 1.0.0
+
+- Volume on the right edge, brightness (including external monitors over DDC/CI) on the left, keyboard light along the top, app switching on the bottom.
