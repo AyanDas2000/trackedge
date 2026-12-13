@@ -483,7 +483,9 @@ final class EdgeController {
     /// "Like macOS" pop-up style, on the built-in screen and speakers.
     private func nativeKey(for a: EdgeAction) -> SystemActions.LevelKey? {
         // TrackEdge draws the pop-up itself in the glass and TrackEdge styles.
-        guard Prefs.d.string(forKey: Key.hudStyle) == "mac" else { return nil }
+        // macOS's own pop-up sits top right; use it only when ours would be there too.
+        guard Prefs.d.string(forKey: Key.hudStyle) == "mac",
+              Prefs.d.string(forKey: Key.popupPlace) == "topRight" else { return nil }
         switch a {
         case .volume: return Volume.level != nil ? .volume : nil
         case .brightness:
@@ -766,19 +768,22 @@ final class EdgeController {
         return m
     }
 
-    private var glassCapsules: [CGDirectDisplayID: MacCapsuleHUD] = [:]
+    private var glassCapsules: [String: MacCapsuleHUD] = [:]
 
+    /// The capsule pop-up for a screen: glass, or solid in the "Solid capsule" style.
     private func glassCapsule(for screen: NSScreen) -> MacCapsuleHUD {
-        let id = Displays.id(of: screen)
-        if let c = glassCapsules[id] { return c }
-        let c = MacCapsuleHUD(glass: true)
-        glassCapsules[id] = c
+        let glass = Prefs.d.string(forKey: Key.hudStyle) != "mac"
+        let key = "\(Displays.id(of: screen))-\(glass)"
+        if let c = glassCapsules[key] { return c }
+        let c = MacCapsuleHUD(glass: glass)
+        glassCapsules[key] = c
         return c
     }
 
     private func showHUD(_ a: EdgeAction) {
         guard Prefs.d.bool(forKey: Key.showHUD) else { return }
-        if Prefs.d.string(forKey: Key.hudStyle) == "glassCapsule" {
+        let style = Prefs.d.string(forKey: Key.hudStyle)
+        if style == "glassCapsule" || (style == "mac" && keyDriven == nil) {
             switch a {
             case .volume:
                 if let v = Volume.level ?? (externalAudioDisplay != nil ? applied : nil) {

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Pop-up position setting (Feel › On-screen level › Where): Top middle (default) or Top right. The Solid capsule now draws its own pop-ups too, so everything appears in one place; macOS's own is used only when Top right is chosen.
+- New icon, one mark everywhere (app icon, menu bar, setup guide, About): a frosted glass trackpad on a system-blue body, its right edge lit, a fingertip and the ticks a slide clicks through.
+- Old screenshots removed; README shows fresh light and dark captures of the switcher, the pop-up and Settings.
 - Every pop-up style now appears top right, where Golden Gate shows its own volume pop-up, so volume, brightness and keyboard light all appear in one place.
 - The glass capsule now matches macOS's own: clear glass, no window shadow (it showed as a dark ring over light wallpapers), placed top right under the menu bar. Frosted and Solid add a hairline edge; the switcher keeps its regular glass.
 - `--glass-shots` can use a plain white backdrop (TE_BACKDROP=white) to check glass over light backgrounds.

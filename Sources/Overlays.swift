@@ -92,6 +92,14 @@ class FloatingPanel: NSPanel {
         return content
     }
 
+    /// Where level pop-ups sit across the top (Settings › Feel): the middle,
+    /// or the right, under the menu bar's sound icon as macOS does.
+    static func popupX(width: CGFloat, on screen: NSScreen) -> CGFloat {
+        Prefs.d.string(forKey: Key.popupPlace) == "topRight"
+            ? screen.frame.maxX - width - 10
+            : (screen.frame.midX - width / 2).rounded()
+    }
+
     private var glassView: NSView?
     private var frostView: FrostView?
     /// Pop-ups match the Mac's own clear glass; the switcher stays readable.
@@ -865,8 +873,7 @@ final class MacCapsuleHUD: FloatingPanel {
         body.level = CGFloat(max(0, min(1, level)))
         body.needsDisplay = true
         let menuBar = max(screen.frame.maxY - screen.visibleFrame.maxY, NSStatusBar.system.thickness)
-        // Top right, under the menu bar's sound icon, where macOS shows its own.
-        let x = screen.frame.maxX - 305 - 10
+        let x = FloatingPanel.popupX(width: 305, on: screen)
         let origin = NSPoint(x: x, y: screen.frame.maxY - menuBar - 9 - 65)
         hideWork?.cancel()
         if !isVisible || frame.origin != origin {
@@ -949,7 +956,7 @@ final class GlassModuleHUD: FloatingPanel {
         body.level = CGFloat(max(0, min(1, level))); body.dimmed = dimmed
         body.needsDisplay = true
         let menuBar = max(screen.frame.maxY - screen.visibleFrame.maxY, NSStatusBar.system.thickness)
-        let origin = NSPoint(x: screen.frame.maxX - Self.size.width - 10,
+        let origin = NSPoint(x: FloatingPanel.popupX(width: Self.size.width, on: screen),
                              y: screen.frame.maxY - menuBar - 9 - Self.size.height)
         hideWork?.cancel()
         if !isVisible || frame.origin != origin {

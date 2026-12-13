@@ -260,7 +260,7 @@ struct OverviewPage: View {
                 HowRow(symbol: "speaker.wave.2.fill", action: .volume, text: "Slide one finger up or down the right edge. Double-tap to mute.")
                 HowRow(symbol: "sun.max.fill", action: .brightness, text: "Slide the left edge. Changes the screen your pointer is on, external monitors included.")
                 HowRow(symbol: "light.max", action: .backlight, text: "Slide sideways along the top edge. Double-tap to turn the keys dark and back.")
-                HowRow(symbol: "macwindow.on.rectangle", action: .windows, text: "Flick right along the bottom: back to your last window. Keep sliding for older ones. Flick left: last browser tab. Double-tap: all windows.")
+                HowRow(symbol: "macwindow.on.rectangle", action: .windows, text: "Swipe quickly right along the bottom: your latest app; quickly left: your last tab. Slide slowly for a strip of your apps, and rest on one to open its tabs. Double-tap: all windows.")
             }
             Section("Permissions") {
                 PermissionRows()
@@ -556,6 +556,7 @@ struct FeelPage: View {
     @AppStorage(Key.hudPosition) var hudPosition = "bottom"
     @AppStorage(Key.hudStyle) var hudStyle = "glassCapsule"
     @AppStorage(Key.glassLevel) var glassLevel = "standard"
+    @AppStorage(Key.popupPlace) var popupPlace = "topCenter"
 
     var body: some View {
         Form {
@@ -626,6 +627,11 @@ struct FeelPage: View {
                     }.pickerStyle(.segmented)
                     Text("How see-through the glass of the pop-ups and the switcher is.")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+                if hud && hudStyle != "trackedge" {
+                    Picker("Where", selection: $popupPlace) {
+                        Text("Top middle").tag("topCenter"); Text("Top right").tag("topRight")
+                    }.pickerStyle(.segmented)
                 }
                 if hud && hudStyle == "trackedge" {
                     Picker("Where", selection: $hudPosition) {

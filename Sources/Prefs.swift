@@ -98,6 +98,7 @@ enum Key {
     static let showHUD = "showHUD"
     static let hudPosition = "hudPosition"       // bottom | top | center (TrackEdge style)
     static let hudStyle = "hudStyle"
+    static let popupPlace = "popupPlace"     // topCenter | topRight (capsule and panel pop-ups)
     static let glassLevel = "glassLevel"     // clear, standard, frosted, solid
     static let windowPreviews = "windowPreviews"   // picture of the picked window above the strip
     static let tabsDwell = "tabsDwell"           // ms of rest on an app card before its tabs open
@@ -153,6 +154,7 @@ enum Prefs {
             Key.hudPosition: "bottom",
             Key.hudStyle: "glassCapsule",
             Key.glassLevel: "standard",
+            Key.popupPlace: "topCenter",
             Key.seekWhenPlaying: true,
             Key.tabsDwell: 400,
             Key.windowPreviews: true,

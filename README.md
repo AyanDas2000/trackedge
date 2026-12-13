@@ -11,8 +11,24 @@
 </p>
 
 <p align="center">
-  <img src="docs/switcher-open-windows.png" width="720" alt="Resting on Safari opens a glass window with its tabs">
-  <img src="docs/switcher-open.png" width="520" alt="The switcher: a glass row of apps with their names">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/switcher-dark.png">
+    <img src="docs/switcher-light.png" width="760" alt="The switcher: a glass row of apps, and resting on Safari opens its tabs above">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/popup-dark.png">
+    <img src="docs/popup-light.png" width="380" alt="The glass level pop-up">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/settings-dark.png">
+    <img src="docs/settings-light.png" width="720" alt="Settings">
+  </picture>
 </p>
 
 ---
