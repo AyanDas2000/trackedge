@@ -20,7 +20,7 @@
   </picture>
 </p>
 
-> "I loved those features, that's why I built them for myself."
+> "Every feature here is one I reached for daily and couldn't find for free."
 > — Ayan, who made TrackEdge
 
 Most of the trackpad's border does nothing. TrackEdge listens only to a single finger that starts on an edge and runs along it. Everything else, pointing, scrolling, clicking and all of macOS's own gestures, works exactly as before.
