@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Switcher redesigned: a glass row of apps with their names and tab counts, a tinted highlight, and — after a rest — a separate glass window above the app with live pictures of its windows (or its tabs), outlined as you slide through them.
 - One pop-up style everywhere: the Mac's own capsule. Volume and keyboard light use macOS's real one; brightness on external screens (or when another app holds the brightness keys) gets a faithful copy, centred under the menu bar of each screen being changed.
 - The switcher looks and moves like the Mac's own ⌘Tab: one row of app icons on glass, a soft highlight that glides to your pick, its name underneath. Opened tabs sit between hairlines; no coloured tiles. Follows light and dark mode.
 - Fewer accidental taps: double-taps don't count for 1.5 s after typing, the second tap must land where the first did, any other contact cancels it, and palm-sized contacts are ignored.

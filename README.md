@@ -11,7 +11,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/switcher-open.png" width="720" alt="The switcher strip: one card per app, Safari opened into its tabs">
+  <img src="docs/switcher-open-windows.png" width="720" alt="Resting on Safari opens a glass window with its tabs">
+  <img src="docs/switcher-open.png" width="520" alt="The switcher: a glass row of apps with their names">
 </p>
 
 ---

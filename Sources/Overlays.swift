@@ -255,19 +255,15 @@ final class SwitchPill: FloatingPanel {
 
 // MARK: - Switcher
 
+/// One app in the switcher row: its icon, its name underneath, and a small
+/// count of the tabs or windows that open from it.
 final class SwitcherCard: NSView {
-    static let iconSize: CGFloat = 72
+    static let iconSize: CGFloat = 56
     var icon: NSImage?
-    var appIcon: NSImage?
-    var site: String? { didSet { needsDisplay = true } }
-    /// Tabs or windows that open from this app; a small quiet count.
-    var count = 0 { didSet { needsDisplay = true } }
-    /// A tab or window shown under its app (drawn a little smaller).
-    var isChild = false
+    var name = ""
+    var count = 0
+    var selected = false { didSet { if selected != oldValue { needsDisplay = true } } }
 
-    override var isFlipped: Bool { false }
-
-    /// Kept for anything that still wants a stable per-site hue (unused by the strip).
     static func siteColor(_ site: String) -> NSColor {
         var h: UInt32 = 5381
         for c in site.unicodeScalars { h = (h &* 33) &+ c.value }
@@ -276,54 +272,46 @@ final class SwitcherCard: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let b = bounds
-        let size = isChild ? Self.iconSize * 0.82 : Self.iconSize
-        let r = NSRect(x: b.midX - size / 2, y: b.midY - size / 2, width: size, height: size)
-        if let site {
-            // A browser tab: a quiet tile with the site's initial and the browser's badge.
-            let tile = NSBezierPath(roundedRect: r.insetBy(dx: 4, dy: 4), xRadius: 14, yRadius: 14)
-            NSColor.labelColor.withAlphaComponent(0.10).setFill()
-            tile.fill()
-            NSColor.labelColor.withAlphaComponent(0.10).setStroke()
-            tile.lineWidth = 1
-            tile.stroke()
-            let letter = String(site.first ?? "•").uppercased() as NSString
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size * 0.36, weight: .semibold),
-                                                        .foregroundColor: NSColor.labelColor.withAlphaComponent(0.8)]
-            let sz = letter.size(withAttributes: attrs)
-            letter.draw(at: NSPoint(x: r.midX - sz.width / 2, y: r.midY - sz.height / 2), withAttributes: attrs)
-            appIcon?.draw(in: NSRect(x: r.maxX - 24, y: r.minY - 2, width: 26, height: 26))
-        } else {
-            icon?.draw(in: r)
-        }
+        let s = Self.iconSize
+        let r = NSRect(x: b.midX - s / 2, y: b.maxY - 12 - s, width: s, height: s)
+        icon?.draw(in: r)
+        let para = NSMutableParagraphStyle()
+        para.alignment = .center
+        para.lineBreakMode = .byTruncatingTail
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 11, weight: selected ? .semibold : .regular),
+            .foregroundColor: selected ? NSColor.labelColor : NSColor.secondaryLabelColor, .paragraphStyle: para]
+        (name as NSString).draw(in: NSRect(x: 4, y: 8, width: b.width - 8, height: 15), withAttributes: attrs)
         if count > 1 {
             let label = "\(count)" as NSString
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .semibold),
-                                                        .foregroundColor: NSColor.secondaryLabelColor]
-            let sz = label.size(withAttributes: attrs)
-            let pill = NSRect(x: r.maxX - 12, y: r.maxY - 12, width: max(18, sz.width + 10), height: 17)
-            NSColor.windowBackgroundColor.withAlphaComponent(0.9).setFill()
-            NSBezierPath(roundedRect: pill, xRadius: 8.5, yRadius: 8.5).fill()
-            NSColor.separatorColor.setStroke()
-            NSBezierPath(roundedRect: pill.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8).stroke()
-            label.draw(at: NSPoint(x: pill.midX - sz.width / 2, y: pill.midY - sz.height / 2), withAttributes: attrs)
+            let la: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .bold),
+                                                     .foregroundColor: NSColor.white]
+            let sz = label.size(withAttributes: la)
+            let d = max(16, sz.width + 8)
+            let pill = NSRect(x: r.maxX - d + 4, y: r.maxY - 12, width: d, height: 16)
+            NSColor.controlAccentColor.setFill()
+            NSBezierPath(roundedRect: pill, xRadius: 8, yRadius: 8).fill()
+            label.draw(at: NSPoint(x: pill.midX - sz.width / 2, y: pill.midY - sz.height / 2), withAttributes: la)
         }
     }
 }
 
-/// The soft rounded square behind the picked item, like the Mac's own ⌘Tab.
-/// While you rest on an app it also draws the thin ring that fills up.
+/// The selection behind the picked app: a softly tinted rounded square with
+/// a thin accent edge. While you rest, the edge fills round from the top.
 final class SwitcherHighlight: NSView {
     var rest: CGFloat = 0 { didSet { if rest != oldValue { needsDisplay = true } } }
 
     override func draw(_ dirtyRect: NSRect) {
         let r = bounds.insetBy(dx: 1, dy: 1)
-        let path = NSBezierPath(roundedRect: r, xRadius: 16, yRadius: 16)
-        NSColor.labelColor.withAlphaComponent(0.13).setFill()
+        let path = NSBezierPath(roundedRect: r, xRadius: 14, yRadius: 14)
+        NSColor.controlAccentColor.withAlphaComponent(0.22).setFill()
         path.fill()
+        NSColor.controlAccentColor.withAlphaComponent(0.55).setStroke()
+        path.lineWidth = 1
+        path.stroke()
         guard rest > 0 else { return }
-        // Starts at top-centre and runs clockwise.
         let ring = NSBezierPath()
-        let rr = r.insetBy(dx: 0.75, dy: 0.75), rad: CGFloat = 15.25
+        let rr = r.insetBy(dx: 0.5, dy: 0.5), rad: CGFloat = 13.5
         ring.move(to: NSPoint(x: rr.midX, y: rr.maxY))
         ring.appendArc(from: NSPoint(x: rr.maxX, y: rr.maxY), to: NSPoint(x: rr.maxX, y: rr.minY), radius: rad)
         ring.appendArc(from: NSPoint(x: rr.maxX, y: rr.minY), to: NSPoint(x: rr.minX, y: rr.minY), radius: rad)
@@ -331,218 +319,241 @@ final class SwitcherHighlight: NSView {
         ring.appendArc(from: NSPoint(x: rr.minX, y: rr.maxY), to: NSPoint(x: rr.midX, y: rr.maxY), radius: rad)
         let length = (rr.width + rr.height) * 2
         ring.setLineDash([length * rest, length * 2], count: 2, phase: 0)
-        ring.lineWidth = 2
+        ring.lineWidth = 2.5
         ring.lineCapStyle = .round
         NSColor.controlAccentColor.setStroke()
         ring.stroke()
     }
 }
 
-/// The switcher, in the Mac's own ⌘Tab manner: one row of app icons on glass,
-/// a soft highlight that glides to the pick, and its name underneath. Resting
-/// on an app opens its tabs or windows right after it, set off by hairlines.
+/// A window or tab in the floating panel above the row: a live picture when
+/// there is one, otherwise a calm tile with its name.
+final class ThumbView: NSView {
+    var item: SwitchItem?
+    var image: NSImage? { didSet { needsDisplay = true } }
+    var selected = false { didSet { if selected != oldValue { needsDisplay = true } } }
+    static let size = NSSize(width: 176, height: 118)
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let item else { return }
+        let b = bounds
+        let frame = b.insetBy(dx: 3, dy: 3)
+        let shape = NSBezierPath(roundedRect: frame, xRadius: 10, yRadius: 10)
+        NSColor.labelColor.withAlphaComponent(0.07).setFill()
+        shape.fill()
+        if let image {
+            NSGraphicsContext.saveGraphicsState()
+            shape.addClip()
+            let a = image.size.width / max(image.size.height, 1)
+            var w = frame.width, h = w / a
+            if h > frame.height { h = frame.height; w = h * a }
+            image.draw(in: NSRect(x: frame.midX - w / 2, y: frame.midY - h / 2, width: w, height: h))
+            NSGraphicsContext.restoreGraphicsState()
+        } else {
+            let tile = NSRect(x: frame.midX - 20, y: frame.midY - 2, width: 40, height: 40)
+            if let site = item.site {
+                NSColor.labelColor.withAlphaComponent(0.1).setFill()
+                NSBezierPath(roundedRect: tile, xRadius: 10, yRadius: 10).fill()
+                let letter = String(site.first ?? "•").uppercased() as NSString
+                let la: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 18, weight: .semibold),
+                                                         .foregroundColor: NSColor.labelColor.withAlphaComponent(0.8)]
+                let sz = letter.size(withAttributes: la)
+                letter.draw(at: NSPoint(x: tile.midX - sz.width / 2, y: tile.midY - sz.height / 2), withAttributes: la)
+            } else {
+                item.icon.draw(in: tile)
+            }
+            let para = NSMutableParagraphStyle()
+            para.alignment = .center
+            para.lineBreakMode = .byTruncatingTail
+            let ta: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10.5, weight: .regular),
+                                                     .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: para]
+            (item.title as NSString).draw(in: NSRect(x: frame.minX + 8, y: frame.minY + 10, width: frame.width - 16, height: 28), withAttributes: ta)
+        }
+        if selected {
+            let ring = NSBezierPath(roundedRect: b.insetBy(dx: 1.5, dy: 1.5), xRadius: 12, yRadius: 12)
+            ring.lineWidth = 2.5
+            NSColor.controlAccentColor.setStroke()
+            ring.stroke()
+        }
+    }
+}
+
+/// The floating glass window above the row with the picked app's windows or tabs.
+final class SwitcherWindowsPanel: FloatingPanel {
+    private let content: NSView
+    private let header = NSTextField(labelWithString: "")
+    private let counter = NSTextField(labelWithString: "")
+    private let headerIcon = NSImageView()
+    private var thumbs: [ThumbView] = []
+    private let maxShown = 5
+    var demoImage: NSImage?
+
+    init() {
+        content = NSView()
+        super.init(size: NSSize(width: 400, height: 170), dark: false)
+        let body = glass(radius: 20)
+        header.font = .systemFont(ofSize: 12, weight: .semibold)
+        header.textColor = .labelColor
+        header.lineBreakMode = .byTruncatingTail
+        counter.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        counter.textColor = .secondaryLabelColor
+        counter.alignment = .right
+        [headerIcon, header, counter, content].forEach(body.addSubview)
+    }
+
+    /// `children` are the app's tabs or windows; `selected` is the picked one (or nil: none yet).
+    func present(app: SwitchItem, children: [SwitchItem], selected: Int?, anchorX: CGFloat, above rowFrame: NSRect, on screen: NSScreen) {
+        let pad: CGFloat = 12, gap: CGFloat = 8
+        // Show a window of up to `maxShown` around the pick.
+        let sel = selected ?? 0
+        let start = max(0, min(sel - maxShown / 2, children.count - maxShown))
+        let shown = Array(children.indices.dropFirst(start).prefix(maxShown))
+        let tw = ThumbView.size.width, th = ThumbView.size.height
+        let width = pad * 2 + CGFloat(shown.count) * tw + CGFloat(max(0, shown.count - 1)) * gap
+        let height = pad + th + 30 + 4
+        setContentSize(NSSize(width: width, height: height))
+        headerIcon.image = app.icon
+        headerIcon.frame = NSRect(x: pad + 2, y: height - 26, width: 16, height: 16)
+        header.stringValue = app.title
+        header.frame = NSRect(x: pad + 24, y: height - 27, width: width - pad * 2 - 70, height: 17)
+        counter.stringValue = "\(sel + 1) of \(children.count)"
+        counter.isHidden = selected == nil
+        counter.frame = NSRect(x: width - pad - 70, y: height - 27, width: 70, height: 16)
+        thumbs.forEach { $0.removeFromSuperview() }
+        content.frame = NSRect(x: pad, y: pad, width: width - pad * 2, height: th)
+        thumbs = shown.enumerated().map { k, i in
+            let t = ThumbView(frame: NSRect(x: CGFloat(k) * (tw + gap), y: 0, width: tw, height: th))
+            t.item = children[i]
+            t.selected = i == selected
+            if let demo = demoImage, children[i].windowID != nil { t.image = demo }
+            else if let id = children[i].windowID {
+                t.image = WindowPreview.shared.image(for: id) { [weak t] img in t?.image = img }
+            }
+            content.addSubview(t)
+            return t
+        }
+        let f = screen.visibleFrame
+        let x = min(max(anchorX - width / 2, f.minX + 8), f.maxX - width - 8)
+        show(at: NSPoint(x: x.rounded(), y: (rowFrame.maxY + 10).rounded()))
+    }
+}
+
+/// The switcher: a glass row of apps with their names; the picked app gets a
+/// tinted highlight. Resting on an app opens a separate glass window above it
+/// with its windows or tabs, and sliding on moves through them.
 final class SwitcherPanel: FloatingPanel {
     private let clip = NSView()
     private let strip = NSView()
     private let highlight = SwitcherHighlight()
     private var cards: [SwitcherCard] = []
-    private var dividers: [NSView] = []
     private var items: [SwitchItem] = []
-    private let name = NSTextField(labelWithString: "")
-    private let detail = NSTextField(labelWithString: "")
-    private let cell: CGFloat = 96, gap: CGFloat = 4, groupGap: CGFloat = 14, pad: CGFloat = 18
+    /// For each visible item: its row card, and (for a tab/window) its index among the open children.
+    private var rowOf: [Int] = []
+    private var childOf: [Int?] = []
+    private var rowItems: [SwitchItem] = []
+    private var children: [SwitchItem] = []
+    private let cell: CGFloat = 84, pad: CGFloat = 14
     private var width: CGFloat = 600
-    private var xs: [CGFloat] = []
-    private let preview = NSImageView()
-    private let previewTile = PreviewTile()
-    private var previewH: CGFloat { WindowPreview.shared.enabled || forcePreview ? 200 : 0 }
+    private var onScreen: NSScreen?
+    let windowsPanel = SwitcherWindowsPanel()
     var forcePreview = false
-    var demoPreview: NSImage?
-    private var selectedIndex = 0
-    private var rowY: CGFloat { 52 }
+    var demoPreview: NSImage? { didSet { windowsPanel.demoImage = demoPreview } }
 
     init() {
-        super.init(size: NSSize(width: 600, height: 170), dark: false)
-        let bg = glass(radius: 26)
+        super.init(size: NSSize(width: 600, height: 104), dark: false)
+        let bg = glass(radius: 24)
         clip.wantsLayer = true
         clip.layer?.masksToBounds = true
         strip.wantsLayer = true
         clip.addSubview(strip)
         strip.addSubview(highlight)
-        for l in [name, detail] {
-            l.alignment = .center
-            l.lineBreakMode = .byTruncatingTail
-            l.maximumNumberOfLines = 1
-        }
-        name.font = .systemFont(ofSize: 13, weight: .medium)
-        name.textColor = .labelColor
-        detail.font = .systemFont(ofSize: 11, weight: .regular)
-        detail.textColor = .secondaryLabelColor
-        preview.imageScaling = .scaleProportionallyUpOrDown
-        preview.wantsLayer = true
-        preview.layer?.cornerRadius = 12
-        preview.layer?.masksToBounds = true
-        [clip, name, detail, preview, previewTile].forEach(bg.addSubview)
+        bg.addSubview(clip)
     }
 
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    /// The rest heads-up on the picked app (0 hides it).
     func setRest(_ v: CGFloat) { highlight.rest = v }
+
+    private func isChild(_ item: SwitchItem) -> Bool {
+        item.site != nil || item.groupLabel.hasSuffix(" tabs") || item.groupLabel.hasSuffix(" windows")
+    }
 
     func present(items: [SwitchItem], selected: Int, on screen: NSScreen, footer text: String) {
         self.items = items
-        cards.forEach { $0.removeFromSuperview() }
-        dividers.forEach { $0.removeFromSuperview() }
-        dividers = []
-        // Lay the row out: tabs and windows that opened from an app sit between hairlines.
-        xs = []
-        var x: CGFloat = 0
-        func divider(at dx: CGFloat) {
-            let d = NSView(frame: NSRect(x: dx, y: 18, width: 1, height: cell - 36))
-            d.wantsLayer = true
-            d.layer?.backgroundColor = NSColor.separatorColor.cgColor
-            strip.addSubview(d)
-            dividers.append(d)
-        }
-        cards = items.enumerated().map { i, item in
-            if i > 0, item.group != items[i - 1].group {
-                x += groupGap
-                let opens = cards_isChild(item) || cards_isChild(items[i - 1])
-                if opens { divider(at: x - groupGap / 2) }
+        self.onScreen = screen
+        rowItems = []; children = []; rowOf = []; childOf = []
+        for item in items {
+            if isChild(item) && !rowItems.isEmpty {
+                rowOf.append(rowItems.count - 1); childOf.append(children.count); children.append(item)
+            } else {
+                rowItems.append(item); rowOf.append(rowItems.count - 1); childOf.append(nil)
             }
-            xs.append(x)
-            let c = SwitcherCard(frame: NSRect(x: x, y: 0, width: cell, height: cell))
+        }
+        cards.forEach { $0.removeFromSuperview() }
+        cards = rowItems.enumerated().map { i, item in
+            let c = SwitcherCard(frame: NSRect(x: CGFloat(i) * cell, y: 0, width: cell, height: 92))
             c.icon = item.icon
-            c.appIcon = item.icon
-            c.site = item.site
+            c.name = item.groupLabel.isEmpty || isChild(item) ? item.title : item.groupLabel
             c.count = item.expandable
-            c.isChild = cards_isChild(item)
             strip.addSubview(c, positioned: .above, relativeTo: highlight)
-            x += cell + gap
             return c
         }
-        let content = max(x - gap, cell)
-        let maxW = min(screen.visibleFrame.width * 0.86, 1100)
-        width = min(max(content + pad * 2, previewH > 0 ? 440 : 260), maxW)
-        let height = rowY + cell + 16 + (previewH > 0 ? previewH + 12 : 0)
+        let content = CGFloat(rowItems.count) * cell
+        width = min(content + pad * 2, min(screen.visibleFrame.width * 0.9, 1200))
+        let height: CGFloat = 92 + 12
         setContentSize(NSSize(width: width, height: height))
-        clip.frame = NSRect(x: 0, y: rowY, width: width, height: cell)
-        strip.frame = NSRect(x: 0, y: 0, width: max(content, width), height: cell)
+        clip.frame = NSRect(x: 0, y: 6, width: width, height: 92)
+        strip.frame = NSRect(x: 0, y: 0, width: max(content, width), height: 92)
         if content + pad * 2 > width {
             let fade = CAGradientLayer()
             fade.frame = clip.bounds
             fade.startPoint = CGPoint(x: 0, y: 0.5)
             fade.endPoint = CGPoint(x: 1, y: 0.5)
             fade.colors = [NSColor.clear.cgColor, NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
-            fade.locations = [0, 0.06, 0.94, 1]
+            fade.locations = [0, 0.05, 0.95, 1]
             clip.layer?.mask = fade
         } else {
             clip.layer?.mask = nil
         }
-        name.frame = NSRect(x: pad, y: 28, width: width - pad * 2, height: 18)
-        detail.frame = NSRect(x: pad, y: 12, width: width - pad * 2, height: 15)
-        place(selected: selected, animated: false)
         let f = screen.visibleFrame
-        show(at: NSPoint(x: f.midX - width / 2, y: f.midY - height / 2 + f.height * 0.06))
-    }
-
-    /// A tab, or a window listed under its app.
-    private func cards_isChild(_ item: SwitchItem) -> Bool {
-        item.site != nil || (item.groupLabel.hasSuffix(" tabs") || item.groupLabel.hasSuffix(" windows"))
+        show(at: NSPoint(x: (f.midX - width / 2).rounded(), y: (f.midY - height / 2 - f.height * 0.06).rounded()))
+        place(selected: selected, animated: false)
     }
 
     func select(_ i: Int) { place(selected: i, animated: true) }
 
     private func place(selected: Int, animated: Bool) {
-        guard items.indices.contains(selected) else { return }
-        let item = items[selected]
-        selectedIndex = selected
+        guard items.indices.contains(selected), !rowItems.isEmpty else { return }
+        let row = rowOf[selected]
         highlight.rest = 0
-        name.stringValue = item.title
-        let sub = item.site ?? (cards_isChild(item) ? item.subtitle : (item.expandable > 1 ? item.subtitle.components(separatedBy: " · ").first ?? "" : ""))
-        detail.stringValue = sub
-        updatePreview()
-        let contentW = strip.frame.width
-        var offset: CGFloat
-        if contentW + pad * 2 <= width {
-            offset = -(width - contentW) / 2                      // everything fits: centre the row
-        } else {
-            let target = xs[selected] + cell / 2 - width / 2
-            offset = min(max(target, -pad), contentW - width + pad)
-        }
-        let hl = NSRect(x: xs[selected] + 4, y: 4, width: cell - 8, height: cell - 8)
+        for (i, c) in cards.enumerated() { c.selected = i == row }
+        let contentW = CGFloat(rowItems.count) * cell
+        let offset: CGFloat = contentW + pad * 2 <= width
+            ? -(width - contentW) / 2
+            : min(max(CGFloat(row) * cell + cell / 2 - width / 2, -pad), contentW - width + pad)
+        let hl = NSRect(x: CGFloat(row) * cell + 3, y: 2, width: cell - 6, height: 88)
         let animate = animated && !reduceMotion
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = animate ? 0.2 : 0
+            ctx.duration = animate ? 0.18 : 0
             ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.9, 0.3, 1)
             ctx.allowsImplicitAnimation = true
             (animate ? strip.animator() : strip).frame.origin.x = -offset
             (animate ? highlight.animator() : highlight).frame = hl
         }
+        // The floating window: shown while the picked app is opened (its children listed).
+        let opened = !children.isEmpty && (childOf[selected] != nil || (selected + 1 < items.count && childOf[selected + 1] != nil))
+        if opened, let screen = onScreen {
+            let anchor = frame.minX - offset + CGFloat(row) * cell + cell / 2
+            windowsPanel.present(app: rowItems[row], children: children, selected: childOf[selected],
+                                 anchorX: anchor, above: frame, on: screen)
+        } else if windowsPanel.isVisible {
+            windowsPanel.hide(after: 0)
+        }
     }
 
-    private func updatePreview() {
-        guard previewH > 0, items.indices.contains(selectedIndex) else { preview.isHidden = true; previewTile.isHidden = true; return }
-        let item = items[selectedIndex]
-        let top = rowY + cell + 16
-        let box = NSRect(x: (width - 360) / 2, y: top, width: 360, height: previewH - 8)
-        func showImage(_ img: NSImage) {
-            let a = img.size.width / max(img.size.height, 1)
-            var w = box.width, h = w / a
-            if h > box.height { h = box.height; w = h * a }
-            preview.frame = NSRect(x: box.midX - w / 2, y: box.midY - h / 2, width: w, height: h)
-            preview.image = img
-            preview.isHidden = false
-            previewTile.isHidden = true
-        }
-        if let demo = demoPreview, item.windowID != nil { showImage(demo); return }
-        if let id = item.windowID {
-            let index = selectedIndex
-            if let img = WindowPreview.shared.image(for: id, ready: { [weak self] img in
-                if self?.selectedIndex == index { showImage(img) }
-            }) { showImage(img); return }
-        }
-        preview.isHidden = true
-        previewTile.frame = box.insetBy(dx: 50, dy: 14)
-        previewTile.item = item
-        previewTile.isHidden = false
-    }
-
-    func dismiss() { hide(after: 0) }
-}
-
-/// What the preview area shows when there is no live picture: the site or
-/// app, large and calm.
-final class PreviewTile: NSView {
-    var item: SwitchItem? { didSet { needsDisplay = true } }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let item else { return }
-        let b = bounds
-        let card = NSBezierPath(roundedRect: b, xRadius: 14, yRadius: 14)
-        NSColor.labelColor.withAlphaComponent(0.06).setFill()
-        card.fill()
-        NSColor.separatorColor.setStroke()
-        card.lineWidth = 1
-        card.stroke()
-        let iconRect = NSRect(x: b.midX - 28, y: b.midY - 10, width: 56, height: 56)
-        if let site = item.site {
-            NSColor.labelColor.withAlphaComponent(0.10).setFill()
-            NSBezierPath(roundedRect: iconRect, xRadius: 13, yRadius: 13).fill()
-            let letter = String(site.first ?? "•").uppercased() as NSString
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 24, weight: .semibold),
-                                                        .foregroundColor: NSColor.labelColor.withAlphaComponent(0.8)]
-            let sz = letter.size(withAttributes: attrs)
-            letter.draw(at: NSPoint(x: iconRect.midX - sz.width / 2, y: iconRect.midY - sz.height / 2), withAttributes: attrs)
-        } else {
-            item.icon.draw(in: iconRect)
-        }
-        let sub = (item.site ?? item.subtitle) as NSString
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .regular),
-                                                    .foregroundColor: NSColor.secondaryLabelColor]
-        let sz = sub.size(withAttributes: attrs)
-        sub.draw(at: NSPoint(x: b.midX - min(sz.width, b.width - 20) / 2, y: b.midY - 34), withAttributes: attrs)
+    func dismiss() {
+        hide(after: 0)
+        windowsPanel.hide(after: 0)
     }
 }
 

@@ -6,36 +6,28 @@ import AppKit
 import SwiftUI
 
 enum Previews {
+    /// TE_LOOK=light renders everything in light mode.
+    static let look: NSAppearance.Name = ProcessInfo.processInfo.environment["TE_LOOK"] == "light" ? .aqua : .darkAqua
+
     static func run(to dir: String) {
         Prefs.registerDefaults()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
-        NSApp.appearance = NSAppearance(named: .darkAqua)
+        NSApp.appearance = NSAppearance(named: look)
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let screen = NSScreen.screens[0]
 
-        let host = HUDHost()
-        let hud = host.classic
-        hud.show(action: .volume, symbol: "speaker.wave.2.fill", title: "Volume", subtitle: "MacBook Air Speakers",
-                 value: 0.64, on: screen)
-        save(panel: hud, "\(dir)/hud-volume.png")
-        hud.show(action: .brightness, symbol: "sun.max.fill", title: "Brightness", subtitle: "External Display",
-                 value: 0.82, on: screen)
-        save(panel: hud, "\(dir)/hud-brightness.png")
-        hud.show(action: .backlight, symbol: "light.max", title: "Keyboard light", subtitle: "Built-in keyboard",
-                 value: 0.35, on: screen)
-        save(panel: hud, "\(dir)/hud-keyboard.png")
-        hud.show(action: .volume, symbol: "speaker.slash.fill", title: "Volume", subtitle: "AirPods Pro",
-                 value: 0.47, muted: true, on: screen)
-        save(panel: hud, "\(dir)/hud-muted.png")
-
+        // The pop-ups as they look now: the Mac's own capsule, in both appearances.
+        let capsule = MacCapsuleHUD()
         for (name, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            host.mac.appearance = NSAppearance(named: look)
-            host.mac.show(kind: .volume, title: "Volume", detail: "MacBook Air Speakers", value: 0.64, muted: false, on: screen)
-            save(panel: host.mac, "\(dir)/mac-volume-\(name).png", backdrop: name == "light")
-            host.mac.show(kind: .brightness, title: "Display", detail: "Built-in Display", value: 0.3, muted: false, on: screen)
-            save(panel: host.mac, "\(dir)/mac-brightness-\(name).png", backdrop: name == "light")
+            capsule.appearance = NSAppearance(named: look)
+            for (kind, symbol, level) in [("volume", "speaker.wave.2.fill", 0.64), ("brightness", "sun.max.fill", 0.8),
+                                          ("keyboard", "light.max", 0.35), ("muted", "speaker.slash.fill", 0.0)] {
+                capsule.show(symbol: symbol, level: level, on: screen)
+                save(panel: capsule, "\(dir)/popup-\(kind)-\(name).png", backdrop: name == "light")
+            }
         }
+        capsule.orderOut(nil)
 
         // Demo content only: system apps and made-up pages, never what is running.
         func icon(_ path: String) -> NSImage { NSWorkspace.shared.icon(forFile: path) }
@@ -100,6 +92,7 @@ enum Previews {
         var openC = open; openC[1].expandable = 5; openC[0].windowID = 1; openC[1].windowID = 2
         switcher.present(items: openC, selected: 3, on: screen, footer: footer)
         save(panel: switcher, "\(dir)/switcher-open.png")
+        save(panel: switcher.windowsPanel, "\(dir)/switcher-open-windows.png")
         switcher.forcePreview = false
 
         for step in OnboardingModel.Step.allCases {
@@ -108,7 +101,7 @@ enum Previews {
             let window = NSWindow(contentRect: NSRect(x: -4000, y: 0, width: 600, height: 560),
                                   styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
             window.titlebarAppearsTransparent = true
-            window.appearance = NSAppearance(named: .darkAqua)
+            window.appearance = NSAppearance(named: look)
             window.contentView = host
             window.orderFrontRegardless()
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
@@ -121,7 +114,7 @@ enum Previews {
             let host = NSHostingView(rootView: SettingsView())
             let window = NSWindow(contentRect: NSRect(x: -4000, y: 0, width: 820, height: 620),
                                   styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
-            window.appearance = NSAppearance(named: .darkAqua)
+            window.appearance = NSAppearance(named: look)
             window.contentView = host
             window.orderFrontRegardless()
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
@@ -140,6 +133,7 @@ enum Previews {
                        ending: light ? NSColor(srgbRed: 0.93, green: 0.85, blue: 0.92, alpha: 1) : NSColor(srgbRed: 0.30, green: 0.18, blue: 0.40, alpha: 1))?.draw(in: r, angle: -30)
             var radius: CGFloat = 20
             if #available(macOS 26.0, *), let g = panel.contentView as? NSGlassEffectView { radius = g.cornerRadius }
+            if panel is MacCapsuleHUD { radius = content.bounds.height / 2 }
             let path = NSBezierPath(roundedRect: NSRect(x: 40, y: 40, width: content.bounds.width, height: content.bounds.height),
                                     xRadius: radius, yRadius: radius)
             (light ? NSColor(white: 0.97, alpha: 0.75) : NSColor(white: 0.12, alpha: 0.82)).setFill()
