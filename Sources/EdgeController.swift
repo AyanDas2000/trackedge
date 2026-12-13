@@ -482,7 +482,8 @@ final class EdgeController {
     /// Whether this slide is done with the Mac's own keys and pop-up: the
     /// "Like macOS" pop-up style, on the built-in screen and speakers.
     private func nativeKey(for a: EdgeAction) -> SystemActions.LevelKey? {
-        guard Prefs.d.string(forKey: Key.hudStyle) != "trackedge" else { return nil }
+        // TrackEdge draws the pop-up itself in the glass and TrackEdge styles.
+        guard Prefs.d.string(forKey: Key.hudStyle) == "mac" else { return nil }
         switch a {
         case .volume: return Volume.level != nil ? .volume : nil
         case .brightness:
@@ -741,8 +742,45 @@ final class EdgeController {
 
     private var capsules: [CGDirectDisplayID: MacCapsuleHUD] = [:]
 
+    private var modules: [CGDirectDisplayID: GlassModuleHUD] = [:]
+
+    private func module(for screen: NSScreen) -> GlassModuleHUD {
+        let id = Displays.id(of: screen)
+        if let m = modules[id] { return m }
+        let m = GlassModuleHUD()
+        modules[id] = m
+        return m
+    }
+
     private func showHUD(_ a: EdgeAction) {
         guard Prefs.d.bool(forKey: Key.showHUD) else { return }
+        if Prefs.d.string(forKey: Key.hudStyle) == "glass" {
+            switch a {
+            case .volume:
+                if let v = Volume.level ?? (externalAudioDisplay != nil ? applied : nil) {
+                    let muted = Volume.isMuted
+                    module(for: Displays.screenUnderCursor).show(title: "Sound", low: muted ? "speaker.slash.fill" : "speaker.fill",
+                                                                 high: "speaker.wave.3.fill", level: Double(v), dimmed: muted,
+                                                                 on: Displays.screenUnderCursor)
+                    return
+                }
+            case .brightness:
+                let screen = hudScreen ?? Displays.screenUnderCursor
+                let main = targets.first ?? Displays.id(of: screen)
+                if CGDisplayIsBuiltin(main) != 0 || DDC.shared.isControllable(main) {
+                    for id in (targets.isEmpty ? [main] : targets) {
+                        let s = Displays.screen(for: id) ?? screen
+                        module(for: s).show(title: "Display", low: "sun.min.fill", high: "sun.max.fill", level: Double(applied), on: s)
+                    }
+                    return
+                }
+            case .backlight:
+                module(for: Displays.screenUnderCursor).show(title: "Keyboard", low: "light.min", high: "light.max",
+                                                             level: Double(applied), on: Displays.screenUnderCursor)
+                return
+            default: break
+            }
+        }
         switch a {
         case .volume:
             let route = Volume.route

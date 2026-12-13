@@ -570,7 +570,8 @@ class ZonePreviewView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let pad = bounds.insetBy(dx: 22, dy: 22)
         let outline = NSBezierPath(roundedRect: pad, xRadius: 16, yRadius: 16)
-        NSColor(white: 0.12, alpha: 0.9).setFill()
+        // Calm and in step with the system: one accent colour, light or dark.
+        NSColor.labelColor.withAlphaComponent(0.05).setFill()
         outline.fill()
         NSGraphicsContext.saveGraphicsState()
         outline.addClip()
@@ -586,10 +587,9 @@ class ZonePreviewView: NSView {
         ]
         for edge in Edge.allCases {
             guard let r = rects[edge], let a = actions[edge], a != .none else { continue }
-            let c = Theme.colors(a)
-            let alpha: CGFloat = edge == active ? 0.95 : 0.45
-            NSGradient(starting: c.0.withAlphaComponent(alpha), ending: c.1.withAlphaComponent(alpha))?
-                .draw(in: r, angle: edge.isVertical ? 90 : 0)
+            _ = a
+            NSColor.controlAccentColor.withAlphaComponent(edge == active ? 0.55 : 0.18).setFill()
+            r.fill()
         }
         let cw = max(CGFloat(edgeWidth) * 1.6, 0.10) * pad.width
         let ch = max(CGFloat(edgeWidth * 1.4) * 1.6, 0.14) * pad.height
@@ -602,17 +602,17 @@ class ZonePreviewView: NSView {
             case .bottomRight: r = NSRect(x: pad.maxX - cw, y: pad.minY, width: cw, height: ch)
             }
             let p = NSBezierPath(roundedRect: r.insetBy(dx: 3, dy: 3), xRadius: 6, yRadius: 6)
-            NSColor.white.withAlphaComponent(0.55).setStroke()
+            NSColor.secondaryLabelColor.setStroke()
             p.setLineDash([3, 3], count: 2, phase: 0)
             p.stroke()
         }
         NSGraphicsContext.restoreGraphicsState()
-        NSColor.white.withAlphaComponent(0.2).setStroke()
+        NSColor.labelColor.withAlphaComponent(0.12).setStroke()
         outline.lineWidth = 1
         outline.stroke()
 
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11, weight: .semibold),
-                                                     .foregroundColor: NSColor.white.withAlphaComponent(0.9)]
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11, weight: .medium),
+                                                     .foregroundColor: NSColor.secondaryLabelColor]
         for (edge, a) in actions where a != .none {
             let s = a.label as NSString
             let size = s.size(withAttributes: attrs)
@@ -628,9 +628,9 @@ class ZonePreviewView: NSView {
 
         for t in touches where t.isTouching {
             let c = NSPoint(x: pad.minX + CGFloat(t.x) * pad.width, y: pad.minY + CGFloat(t.y) * pad.height)
-            NSColor.white.withAlphaComponent(0.25).setFill()
+            NSColor.controlAccentColor.withAlphaComponent(0.25).setFill()
             NSBezierPath(ovalIn: NSRect(x: c.x - 16, y: c.y - 16, width: 32, height: 32)).fill()
-            NSColor.white.setFill()
+            NSColor.controlAccentColor.setFill()
             NSBezierPath(ovalIn: NSRect(x: c.x - 8, y: c.y - 8, width: 16, height: 16)).fill()
         }
     }
@@ -869,6 +869,81 @@ private final class CapsuleBody: NSView {
                 ink.setFill()
                 NSBezierPath(roundedRect: NSRect(x: r.minX, y: r.minY, width: r.width * part, height: r.height), xRadius: 1, yRadius: 1).fill()
             }
+        }
+    }
+}
+
+// MARK: - Glass module pop-up
+
+/// The level pop-up in the manner of a Control Center module: Liquid Glass,
+/// a title, and a thin slider between a small and a large icon. Follows
+/// light and dark. Shown top centre on the screen it is about.
+final class GlassModuleHUD: FloatingPanel {
+    static let size = NSSize(width: 320, height: 86)
+    private let body = ModuleBody()
+    private var hideWork: DispatchWorkItem?
+
+    init() {
+        super.init(size: Self.size, dark: false)
+        hasShadow = true
+        let content = glass(radius: 24)
+        body.frame = content.bounds
+        body.autoresizingMask = [.width, .height]
+        content.addSubview(body)
+    }
+
+    func show(title: String, low: String, high: String, level: Double, dimmed: Bool = false, on screen: NSScreen) {
+        body.title = title; body.low = low; body.high = high
+        body.level = CGFloat(max(0, min(1, level))); body.dimmed = dimmed
+        body.needsDisplay = true
+        let menuBar = max(screen.frame.maxY - screen.visibleFrame.maxY, NSStatusBar.system.thickness)
+        let origin = NSPoint(x: (screen.frame.midX - Self.size.width / 2).rounded(),
+                             y: screen.frame.maxY - menuBar - 9 - Self.size.height)
+        hideWork?.cancel()
+        if !isVisible || frame.origin != origin {
+            setFrameOrigin(origin)
+            alphaValue = 0
+            orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.12; animator().alphaValue = 1 }
+        } else {
+            alphaValue = 1
+        }
+        let w = DispatchWorkItem { [weak self] in
+            NSAnimationContext.runAnimationGroup({ $0.duration = 0.35; self?.animator().alphaValue = 0 }) { self?.orderOut(nil) }
+        }
+        hideWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: w)
+    }
+}
+
+private final class ModuleBody: NSView {
+    var title = "Display", low = "sun.min.fill", high = "sun.max.fill"
+    var level: CGFloat = 0.5
+    var dimmed = false
+
+    override var isFlipped: Bool { false }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let b = bounds
+        let ink = NSColor.labelColor
+        (title as NSString).draw(at: NSPoint(x: 18, y: b.maxY - 16 - 17),
+                                 withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: ink])
+        let rowY: CGFloat = 24
+        func icon(_ name: String, size: CGFloat, centerX: CGFloat) {
+            guard let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: size, weight: .medium).applying(.init(paletteColors: [NSColor.secondaryLabelColor]))) else { return }
+            let s = img.size
+            img.draw(in: NSRect(x: centerX - s.width / 2, y: rowY - s.height / 2, width: s.width, height: s.height))
+        }
+        icon(low, size: 12, centerX: 28)
+        icon(high, size: 17, centerX: b.maxX - 30)
+        let track = NSRect(x: 46, y: rowY - 2.5, width: b.width - 46 - 54, height: 5)
+        ink.withAlphaComponent(0.14).setFill()
+        NSBezierPath(roundedRect: track, xRadius: 2.5, yRadius: 2.5).fill()
+        let fill = NSRect(x: track.minX, y: track.minY, width: max(track.height, track.width * level), height: track.height)
+        if level > 0 {
+            ink.withAlphaComponent(dimmed ? 0.35 : 0.9).setFill()
+            NSBezierPath(roundedRect: fill, xRadius: 2.5, yRadius: 2.5).fill()
         }
     }
 }

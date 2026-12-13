@@ -403,6 +403,7 @@ struct VolumePage: View {
                 Picker("Double-tap the edge", selection: $doubleTap) {
                     Text("Off").tag("off"); Text("Mute").tag("mute"); Text("25%").tag("25"); Text("50%").tag("50"); Text("My level").tag("custom")
                 }
+                .pickerStyle(.segmented)
                 if doubleTap == "custom" { LabeledSlider(title: "My level", value: $custom, range: 0...100) }
                 Text("Double-tap again to go back to where you were.").font(.caption).foregroundStyle(.secondary)
             }
@@ -436,6 +437,7 @@ struct BrightnessPage: View {
                 Picker("Double-tap the edge", selection: $doubleTap) {
                     Text("Off").tag("off"); Text("Brightest").tag("max"); Text("Dimmest").tag("min"); Text("My level").tag("custom")
                 }
+                .pickerStyle(.segmented)
                 if doubleTap == "custom" { LabeledSlider(title: "My level", value: $custom, range: 0...100) }
             }
             Section("Safety") {
@@ -455,16 +457,15 @@ struct BacklightPage: View {
         Form {
             Section { PageHeader(page: .backlight, text: "The keyboard's own light. Works without the F-keys.").listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0)) }
             Section("Music and video") {
-                Toggle("Seek through music or video when it's in front", isOn: $seek)
-                Text("Only for the app in front. Slow slides move a few seconds, quick ones jump far. Spotify and Music move to the exact second. Double-tap plays or pauses. Anywhere else this edge is the keyboard light.")
+                Toggle("Seek through music or video while it plays", isOn: $seek)
+                Text("Works on any full-screen video that is playing, and on the player in front. Slow slides move a second or two, quick ones jump far. Spotify and Music move to the exact second. Double-tap plays or pauses. Anywhere else this edge is the keyboard light.")
                     .font(.caption).foregroundStyle(.secondary)
                 Text("Videos in a browser (YouTube, Netflix and others) skip in 5-second steps. For smooth scrubbing that pauses under your finger, turn on Allow JavaScript from Apple Events: in Brave or Chrome under View › Developer, in Safari under Develop (Settings › Advanced › Show features for web developers). It lets apps you've allowed to control the browser run scripts in its pages.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Picker("Double-tap the edge", selection: $doubleTap) {
-                    Text("Off").tag("off"); Text("Lights off, then back").tag("toggle")
-                }
+                Toggle("Double-tap the edge to turn the keys dark, and again to bring them back",
+                       isOn: Binding(get: { doubleTap == "toggle" }, set: { doubleTap = $0 ? "toggle" : "off" }))
                 if !KeyboardBacklight.available { Text("This Mac has no keyboard light.").foregroundStyle(.orange) }
             }
         }
@@ -553,7 +554,7 @@ struct FeelPage: View {
     @AppStorage(Key.freezeCursor) var freeze = true
     @AppStorage(Key.showHUD) var hud = true
     @AppStorage(Key.hudPosition) var hudPosition = "bottom"
-    @AppStorage(Key.hudStyle) var hudStyle = "mac"
+    @AppStorage(Key.hudStyle) var hudStyle = "glass"
 
     var body: some View {
         Form {
@@ -573,13 +574,19 @@ struct FeelPage: View {
             Section("Touch") {
                 Toggle("Haptic ticks on the trackpad", isOn: $haptics)
                 if haptics {
-                    HStack {
-                        Picker("Tick strength", selection: $strength) {
-                            Text("Light").tag(1); Text("Soft").tag(2); Text("Firm").tag(3); Text("Strong").tag(4)
-                        }.pickerStyle(.segmented)
-                        Button("Try") { HapticTester.play() }
+                    VStack(alignment: .leading) {
+                        HStack {
+                            Text("Tick strength"); Spacer()
+                            Text("\(strength * 20)%").monospacedDigit().foregroundStyle(.secondary)
+                            Button("Try") { HapticTester.play() }
+                        }
+                        Slider(value: Binding(get: { Double(strength) }, set: { strength = Int($0.rounded()) }),
+                               in: 1...5, step: 1) { EmptyView() }
+                            minimumValueLabel: { Image(systemName: "circle.dotted") }
+                            maximumValueLabel: { Image(systemName: "circle.fill") }
+                            .onChange(of: strength) { _ in HapticTester.play() }
                     }
-                    Text("Ticks every 10% (or every step), a firmer click at 0% and 100%. Rest a finger on the trackpad and press Try.")
+                    Text("The trackpad's motor has a few built-in click strengths, so the dial moves in 20% steps. Every step is one of the clicks macOS itself uses, so none of them strain the motor or the glass. The end of a slide clicks one step firmer.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Toggle("Keep the pointer and clicks still while a finger works an edge", isOn: $freeze)
@@ -609,7 +616,7 @@ struct FeelPage: View {
                 Toggle("Show it", isOn: $hud)
                 if hud {
                     Picker("Style", selection: $hudStyle) {
-                        Text("Like macOS").tag("mac"); Text("TrackEdge colours").tag("trackedge")
+                        Text("Glass").tag("glass"); Text("Capsule").tag("mac"); Text("TrackEdge colours").tag("trackedge")
                     }.pickerStyle(.segmented)
                 }
                 if hud && hudStyle == "trackedge" {
@@ -643,8 +650,13 @@ struct ZonesPage: View {
                     Slider(value: $minContact, in: 0.05...0.30, step: 0.01)
                     Text("Ignores quick brushes of the palm").font(.caption).foregroundStyle(.secondary)
                 }
-                Picker("Side edges cover", selection: $extent) {
-                    Text("Full height").tag("full"); Text("Lower half").tag("lowerHalf"); Text("Lower quarter").tag("lowerQuarter")
+                VStack(alignment: .leading, spacing: 6) {
+                    Picker("Left and right edges reach", selection: $extent) {
+                        Text("All the way up").tag("full"); Text("Halfway up").tag("lowerHalf"); Text("A quarter up").tag("lowerQuarter")
+                    }
+                    .pickerStyle(.segmented)
+                    Text("How far up the trackpad the left and right edges work. Shorter keeps the top free for ordinary scrolling.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }

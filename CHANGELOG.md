@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New default pop-up: a Liquid Glass panel in the manner of Control Center's modules (title, thin slider between a small and a large icon), for sound, each display's brightness and the keyboard light, in light and dark. The capsule stays as an option.
+- Tick strength is a dial in 20% steps, one per click strength the trackpad motor has.
+- Double-tap choices are visible at a glance: segmented choices for volume and brightness, a switch for the keyboard light.
+- Edge Zones: one accent colour that follows light and dark; "Side edges cover" now reads "Left and right edges reach", with an explanation.
 - Seeking works on any full-screen video that is playing sound, on either display, even when the pointer rests on the other screen. Known players and sites keep exact seeking; any other app gets the arrow keys. A player that doesn't answer within 0.35 s (a streamed show, a permission prompt) falls back to the arrow keys instead of doing nothing.
 - Full screen is now read from macOS itself (Golden Gate's full-screen windows leave the menu-bar strip free, so size alone was wrong). This also fixes "Pause in full screen".
 - Clicks near an edge are no longer swallowed unless a slide is really under way, so menus and buttons there open first time.

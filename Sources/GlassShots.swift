@@ -78,10 +78,17 @@ enum GlassShots {
         steps.append((1.0, { capture(switcher.frame.union(switcher.windowsPanel.frame).insetBy(dx: -40, dy: -40), "switcher") }))
         steps.append((0.1, { switcher.dismiss() }))
 
-        // The pop-up.
+        // The pop-ups (the region stops short of the menu bar above them).
+        func below(_ f: NSRect) -> NSRect { NSRect(x: f.minX - 40, y: f.minY - 30, width: f.width + 80, height: f.height + 30 + 7) }
+        let module = GlassModuleHUD()
+        steps.append((0.4, { module.show(title: "Display", low: "sun.min.fill", high: "sun.max.fill", level: 0.62, on: screen) }))
+        steps.append((0.6, { capture(below(module.frame), "popup-display") }))
+        steps.append((0.1, { module.show(title: "Sound", low: "speaker.fill", high: "speaker.wave.3.fill", level: 0.45, on: screen) }))
+        steps.append((0.6, { capture(below(module.frame), "popup-sound") }))
+        steps.append((0.1, { module.orderOut(nil) }))
         let capsule = MacCapsuleHUD()
         steps.append((0.4, { capsule.show(symbol: "speaker.wave.2.fill", level: 0.64, on: screen) }))
-        steps.append((0.5, { capture(capsule.frame.insetBy(dx: -40, dy: -30), "popup") }))
+        steps.append((0.5, { capture(below(capsule.frame), "popup") }))
         steps.append((0.3, { exit(0) }))
 
         var t = 0.5

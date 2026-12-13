@@ -150,7 +150,7 @@ enum Prefs {
             Key.freezeCursor: true,
             Key.showHUD: true,
             Key.hudPosition: "bottom",
-            Key.hudStyle: "mac",
+            Key.hudStyle: "glass",
             Key.seekWhenPlaying: true,
             Key.tabsDwell: 400,
             Key.windowPreviews: true,
@@ -184,6 +184,11 @@ enum Prefs {
         for c in Corner.allCases { defaults[Key.corner(c)] = CornerAction.none.rawValue }
         d.register(defaults: defaults)
         migrateFromV1()
+        // The glass pop-up replaced the capsule as the default (2026-12-13).
+        if !d.bool(forKey: "glassHUDMigrated") {
+            if d.string(forKey: Key.hudStyle) == "mac" { d.set("glass", forKey: Key.hudStyle) }
+            d.set(true, forKey: "glassHUDMigrated")
+        }
     }
 
     /// Version 1 stored some settings as words; turn them into the new values.
