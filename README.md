@@ -141,4 +141,6 @@ Quit TrackEdge from its menu bar icon, move it from Applications to the Trash, a
 
 ---
 
+<sub>Built by Ayan Das, with Claude (Anthropic) as the coding assistant.</sub>
+
 <sub>Free under the [MIT licence](LICENSE). Written from scratch; no other app's code or artwork was used. The source is all here: build notes and checks are at the top of [build.sh](build.sh), and every change is in the [changelog](CHANGELOG.md).</sub>
