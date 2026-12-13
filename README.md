@@ -5,17 +5,65 @@
 <h1 align="center">TrackEdge</h1>
 
 <p align="center">
-  Your Mac trackpad's four edges and four corners, as controls.<br>
-  Volume, brightness, keyboard light, and one-flick back-and-forth between windows and browser tabs.<br>
-  Free and open source. No account, no network, no analytics.
+  The edges of your Mac's trackpad, turned into controls you can feel.<br>
+  Slide along an edge for volume, brightness, keyboard light, video seeking, or switching between apps and tabs.
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><b>Download for Mac</b></a> · free and open source · macOS 14 or later · Apple Silicon and Intel
 </p>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/switcher-dark.png">
-    <img src="docs/switcher-light.png" width="760" alt="The switcher: a glass row of apps, and resting on Safari opens its tabs above">
+    <img src="docs/switcher-light.png" width="760" alt="The switcher: a glass row of apps; resting on Safari opens its tabs above">
   </picture>
 </p>
+
+> "I loved those features, that's why I built them for myself."
+> — Ayan, who made TrackEdge
+
+Most of the trackpad's border does nothing. TrackEdge listens only to a single finger that starts on an edge and runs along it. Everything else, pointing, scrolling, clicking and all of macOS's own gestures, works exactly as before.
+
+---
+
+## What it does
+
+### Right edge: volume
+
+Slide up or down to change the volume of whatever is playing: speakers, headphones, AirPods or a monitor's speakers. Double-tap to mute, and again to unmute.
+
+*Why:* a call starts and you want it quieter now, without finding a key or a menu.
+
+### Left edge: brightness, on every screen
+
+Slide up or down to change the brightness of the screen your pointer is on, including external monitors (over DDC/CI, on Apple Silicon Macs).
+
+*Why:* external monitors have awkward buttons on the back. In the evening you can dim the one you are looking at in a second.
+
+### Top edge: keyboard light, or seek through a video
+
+Slide sideways for the keyboard light. When a video or song is playing, the same slide moves through it instead: slow slides move by seconds, quick swipes jump by minutes. Spotify, Music, TV and QuickTime go to the exact second; other players and websites move in steps. Double-tap to play or pause.
+
+*Why:* when a video plays on the second screen while you type on the laptop, you can go back ten seconds without reaching for that window.
+
+### Bottom edge: apps, windows and tabs
+
+- **Quick swipe right:** back to the app you just left. Swipe again to return. Two windows, back and forth, in one move.
+- **Quick swipe left:** back to the browser tab you just left.
+- **Slow slide:** a glass row of your apps, newest first. Lift to switch.
+- **Rest on an app** in that row: its tabs or windows open above it, with live pictures. Slide to one and lift.
+- **Double-tap:** every window at once.
+
+*Why:* with a browser full of tabs and a few apps open, this is the fastest way I know to get back to the thing I was just looking at.
+
+### Corners
+
+Double-tap a corner for Mission Control, the app's windows, the desktop, Apps, play/pause, mute, lock screen, screenshot tools, Notification Center or pausing TrackEdge. Corners are off until you choose.
+
+### You can feel it
+
+Every step clicks under your finger through the trackpad's haptic motor, with a firmer click at 0% and 100%. A small glass pop-up shows the level, in light or dark.
 
 <p align="center">
   <picture>
@@ -24,145 +72,73 @@
   </picture>
 </p>
 
+### Make it yours
+
+Any edge can take any job, or none. Speed, step size, click strength, pop-up style and place, edge width, and optional click sounds are all in Settings.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/settings-dark.png">
-    <img src="docs/settings-light.png" width="720" alt="Settings">
+    <img src="docs/settings-light.png" width="720" alt="TrackEdge settings">
   </picture>
 </p>
 
+### It stays out of the way
+
+- Edges ignore you for a moment after you type, so a resting palm does nothing.
+- Two-, three- and four-finger gestures are never touched.
+- Pause everything with **⌃⌥⌘T** or from the menu bar. You can also pause it in chosen apps or when an app is full screen.
+
 ---
-
-## What it does
-
-Slide **one finger** along an edge of the trackpad. Normal pointing, scrolling and macOS gestures stay exactly as they were.
-
-| Edge (default) | Gesture | What happens |
-|---|---|---|
-| **Right**: volume | slide up / down | Changes the volume of whatever is playing: speakers, headphones, AirPods, or a monitor's speakers |
-| | double-tap | Mute, or jump to 25%, 50% or your own level, and back |
-| **Left**: brightness | slide up / down | Changes the screen your pointer is on, including external monitors (DDC/CI, Apple Silicon) |
-| | double-tap | Brightest, dimmest or your own level, and back |
-| **Top**: keyboard light | slide sideways | Keyboard backlight, no F-keys needed |
-| | …with music or video in front | **Scrubs through it instead**: slow slides move seconds, quick swipes jump far. Spotify and Music to the exact second; browser videos exactly when the browser allows JavaScript from Apple Events, else in 5-second steps. Double-tap plays or pauses |
-| | double-tap | Lights off, and back |
-| **Bottom**: windows & tabs | flick right | **Back to the window you just left.** Flick again to return: a one-move toggle, like a quick Alt+Tab on Windows |
-| | slide right and keep going | **One strip of every window and every browser tab**, grouped by app. Slide left or right to move through it, lift to switch, slide back to the start to cancel |
-| | flick left | **Back to the browser tab you just left** (Brave, Chrome, Edge, Vivaldi, Opera, Safari) |
-| | double-tap | Every window, newest first. Scroll, use the arrow keys or Return to pick; Esc cancels |
-
-Any edge can take any job: volume, brightness, keyboard light, windows & tabs, apps, music (flick for next/previous track, double-tap to play/pause) or nothing.
-
-**Corners** (off until you choose): double-tap a corner for Mission Control, app windows, show desktop, Apps, play/pause, mute, lock screen, screenshot tools, Notification Center, or pausing TrackEdge.
-
-**Keyboard** (optional): hold ⌥ Option and tap Tab for a Windows-style window switcher.
-
-### Fine controls
-
-- Speed, acceleration (quick slides go further, slow ones stay precise), step size (smooth, 1, 5 or 10%), fine control, hold ⇧ Shift for fine control
-- Haptic detents every 10% (or every step), a firmer click at 0% and 100%, a light tick when an edge takes over; four strengths with a Try button; optional soft click sounds to match (soft, crisp or wooden, synthesised by the app, own volume); pointer held still while you adjust
-- An on-screen level in the macOS style (top right, follows light and dark mode) or in TrackEdge colours
-- Highest volume, lowest brightness, which screens brightness changes, volume click sound
-- Edge width, how far you slide before it engages, how long you hold first, side-edge height, reversed direction per edge
-- A live picture of the zones and your finger inside Settings while you tune them (never left on screen)
-
-### Staying out of the way
-
-- One switch turns everything off: in the menu bar, in Settings, or with **⌃⌥⌘T**. Each edge can be turned off from the menu bar too.
-- Only a single finger that **starts on an edge** and **runs along it** counts. Two-, three- and four-finger gestures are never touched.
-- Typing guard: edges are ignored for a moment after a key press, so a resting palm does nothing.
-- Optional activation key (fn, left or right ⌥, ⌃): gestures only start while it's held.
-- Pause in chosen apps, or whenever an app is full screen.
-- Edge double-taps never click what's under the pointer: a tap on an edge waits a moment, and its click is dropped if a second tap follows or delivered if not. Clicks during a slide are dropped too.
 
 ## Install
 
-1. Download `TrackEdge-x.y.z.zip` from [Releases](../../releases) and unzip it.
-2. Move **TrackEdge.app** to **Applications**.
-3. Open it once. TrackEdge is not notarised by Apple (that needs a paid developer account), so macOS blocks the first launch. Go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**, then confirm. This is needed once.
-   Or, instead, run this once in Terminal:
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/TrackEdge.app
-   ```
-4. A short setup guide opens: it moves the app into Applications if needed, walks through both permissions with their live status, sets start-at-login, and lets you try the edges with your finger shown live. Reopen it any time from the menu bar (Setup Guide…). Start-at-login can be switched off later on the Settings › Overview page.
+1. **Download** `TrackEdge-2.1.0.dmg` from the [latest release](../../releases/latest).
+2. **Open the DMG** and drag **TrackEdge** onto the **Applications** folder next to it.
+3. **Open TrackEdge** from Applications. The first time, macOS stops it (see below). After that, a short setup guide walks you through permissions and lets you try the edges.
 
-Requirements: macOS 14 or later, Apple Silicon or Intel, a built-in Force Touch trackpad or a Magic Trackpad. External monitor brightness needs Apple Silicon and a monitor that supports DDC/CI.
+TrackEdge then lives in the menu bar. The setup guide can also start it at login; you can change that later in Settings.
 
-## Permissions, and why
+### The first launch warning
 
-| Permission | Needed for | Without it |
+TrackEdge is free and signed by its author, but not by Apple, because that needs a paid Apple developer account. So the first time you open it, macOS says it cannot check the app and offers only **Done** or **Move to Trash**. Click **Done**, then:
+
+- Open **System Settings › Privacy & Security**, scroll down to the message about TrackEdge, click **Open Anyway**, and confirm with your password or Touch ID.
+- On macOS 14 (Sonoma) you can instead **right-click** (or Control-click) TrackEdge in Applications and choose **Open**, then **Open** again.
+
+You only do this once. If you prefer Terminal, this does the same:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/TrackEdge.app
+```
+
+## Permissions, in plain words
+
+The setup guide, and later **Settings › Overview**, show each permission with its live state and a button that takes you to the right place.
+
+| Permission | Needed? | What it unlocks |
 |---|---|---|
-| **Accessibility** (System Settings › Privacy & Security › Accessibility) | Switching to a specific window, scrolling in the switcher, the typing guard, ⌥Tab, ⌃⌥⌘T, swallowing edge tap-clicks, music keys | Volume, brightness and keyboard light still work |
-| **Automation** for your browser (asked once per browser), and for Spotify, Music, TV or QuickTime | Tabs in the switcher, returning to the last tab, spotting a video site, exact seeking in those players | Windows only; seeking falls back to 5-second steps |
+| **Accessibility** | Yes | Lets TrackEdge switch to the window or tab you pick, keep the pointer still while you slide, catch stray clicks on an edge, and ignore the edges while you type. Volume, brightness and keyboard light work without it; switching does not. |
+| **Screen Recording** | Optional | Live pictures of your windows in the switcher. They are kept in memory while you slide and never saved. Without it you see app icons and names. |
+| **Automation** (asked once per browser or player) | Optional | Tabs in the switcher and going back to your last tab; exact seeking in Spotify, Music, TV and QuickTime. Without it you switch windows only, and seeking moves in steps. |
 
-TrackEdge asks for Accessibility once. If you allowed it earlier and macOS keeps saying it isn't allowed (this happens after an update replaces the app), open the Accessibility list, select TrackEdge, remove it with **−**, then add it again with **+**.
+After an update, macOS sometimes keeps saying Accessibility is off even though it is switched on. Open **System Settings › Privacy & Security › Accessibility**, select TrackEdge, remove it with **−**, then add it again with **+**.
+
+## Requirements
+
+- macOS 14 (Sonoma) or later
+- Apple Silicon or Intel Mac (one universal app)
+- A built-in Force Touch trackpad or a Magic Trackpad
+- For external monitor brightness: an Apple Silicon Mac and a monitor that supports DDC/CI (most do; some USB-C docks and TVs don't pass it through)
 
 ## Privacy
 
-TrackEdge never connects to the internet. Touches are read in memory to recognise gestures and are never stored. Settings live in `~/Library/Preferences/dev.ayandas.trackedge.plist`. The browser is asked for the id of the tab in front and nothing else.
+TrackEdge never connects to the internet and has no analytics or account. Touches are read in memory to recognise gestures and are never stored. A browser is asked only which tab is in front.
 
 ## Uninstall
 
-Quit TrackEdge from its menu, delete the app, and optionally:
+Quit TrackEdge from its menu bar icon, move it from Applications to the Trash, and remove it from **Privacy & Security › Accessibility**. To also forget its settings, run `defaults delete dev.ayandas.trackedge` in Terminal.
 
-```bash
-defaults delete dev.ayandas.trackedge
-```
+---
 
-Then remove it from the Accessibility list.
-
-## Build from source
-
-Needs only Xcode or the Command Line Tools (`xcode-select --install`). No packages.
-
-```bash
-git clone <this repository>
-cd trackedge
-./build.sh --install     # build for this Mac, copy to ~/Applications, launch
-./build.sh --release     # universal build + zip in ./dist
-```
-
-Every build is ad-hoc signed, so macOS treats each one as a new app and asks for Accessibility again. To keep the permission across your own builds, create a self-signed code-signing certificate named **TrackEdge Signing** once (Keychain Access › Certificate Assistant › Create a Certificate…, type *Code Signing*; it does not need to be trusted). `build.sh` uses it automatically, or set `SIGN_IDENTITY`.
-
-### Checks
-
-```bash
-build/TrackEdge.app/Contents/MacOS/TrackEdge --selftest          # gesture rules with simulated finger frames
-build/TrackEdge.app/Contents/MacOS/TrackEdge --probe             # reads every level it can control, writes each back unchanged
-build/TrackEdge.app/Contents/MacOS/TrackEdge --render-previews out/   # pop-ups and every settings page as PNGs
-```
-
-End to end through the running app, with simulated touches:
-
-```bash
-defaults write dev.ayandas.trackedge allowSimulation -bool true   # then relaunch TrackEdge
-build/TrackEdge.app/Contents/MacOS/TrackEdge --sim "slide 0.97 0.30 0.97 0.45 0.4"   # right edge, up
-build/TrackEdge.app/Contents/MacOS/TrackEdge --sim "tap 0.97 0.5; tap 0.97 0.5"      # double-tap: mute
-defaults write dev.ayandas.trackedge allowSimulation -bool false
-```
-
-### How it works
-
-| File | Role |
-|---|---|
-| `Multitouch.swift` | Raw finger frames and haptics from macOS's private MultitouchSupport framework, loaded at run time |
-| `EdgeRecognizer.swift` | The gesture rules: a pure state machine, covered by `--selftest` |
-| `EdgeController.swift` | Gestures to actions, guards, haptics, on-screen levels |
-| `Controls.swift` | Volume (CoreAudio), built-in brightness (DisplayServices), keyboard light (CoreBrightness) |
-| `DDC.swift` | External monitor brightness and speaker volume over DDC/CI, written from the VESA DDC/CI and MCCS specifications |
-| `Switching.swift` | Window order and focus, browser tab history, app list, the switcher, and the event tap |
-| `SystemActions.swift` | Corner actions and music keys |
-| `Overlays.swift` | Pop-ups: Liquid Glass on macOS 26 and later |
-| `SettingsView.swift`, `main.swift`, `Icons.swift` | Settings window, menu bar, artwork drawn in code |
-
-Private frameworks can change in any macOS update. `--probe` shows quickly what still works.
-
-## Contributing
-
-Issues and pull requests are welcome. Please keep it dependency-free, run `--selftest` before sending a change, and add a self-test for any change to the gesture rules.
-
-**Clean room.** TrackEdge was written from scratch. It was inspired by the public feature lists of paid trackpad-edge apps, but no other app's code, assets or wording were used, and no paid app was downloaded, run or inspected. Please keep it that way: learn from public documentation and specifications only. The method follows the [ArtCraft clean-room standard](https://github.com/storytold/craft-contrib/blob/main/standards/clean-room.md).
-
-## License
-
-[MIT](LICENSE)
+<sub>Free under the [MIT licence](LICENSE). Written from scratch; no other app's code or artwork was used. The source is all here: build notes and checks are at the top of [build.sh](build.sh), and every change is in the [changelog](CHANGELOG.md).</sub>

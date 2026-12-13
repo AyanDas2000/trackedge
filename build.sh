@@ -4,7 +4,7 @@
 #
 #   ./build.sh             build for this Mac
 #   ./build.sh --install   build, copy to ~/Applications and launch
-#   ./build.sh --release   universal (Apple Silicon + Intel) build and a zip in ./dist
+#   ./build.sh --release   universal (Apple Silicon + Intel) build, a zip and a DMG in ./dist
 #
 # Signing: uses the identity in $SIGN_IDENTITY, else a certificate named
 # "TrackEdge Signing" if your keychain has one, else ad-hoc. A stable
@@ -13,8 +13,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION=2.0.0
-BUILD_NUMBER=3
+VERSION=2.1.0
+BUILD_NUMBER=4
 MIN_MACOS=14.0
 MODE="${1:-}"
 
@@ -90,5 +90,15 @@ case "$MODE" in
     rm -f "$ZIP"
     ditto -c -k --keepParent "$APP" "$ZIP"
     shasum -a 256 "$ZIP" | tee "$ZIP.sha256"
+    # Drag-to-Applications disk image: the app and a link to /Applications.
+    DMG="dist/TrackEdge-$VERSION.dmg"
+    STAGE=build/dmg
+    rm -rf "$STAGE" "$DMG"
+    mkdir -p "$STAGE"
+    ditto "$APP" "$STAGE/TrackEdge.app"
+    ln -s /Applications "$STAGE/Applications"
+    hdiutil create -volname "TrackEdge $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
+    rm -rf "$STAGE"
+    shasum -a 256 "$DMG" | tee "$DMG.sha256"
     ;;
 esac
