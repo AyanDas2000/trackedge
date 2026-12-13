@@ -13,6 +13,11 @@ final class OnboardingModel: ObservableObject {
 
     @Published var step: Step = .welcome
     @Published var axTrusted = AXIsProcessTrusted()
+    @Published var screenRecording = CGPreflightScreenCaptureAccess()
+    /// Automation state per app bundle: allowed, notAsked, denied, notRunning.
+    @Published var automation: [String: AutomationState] = [:]
+    enum AutomationState { case allowed, notAsked, denied, notRunning }
+    private let automationQueue = DispatchQueue(label: "TrackEdge automation check")
     @Published var browsersAsked: [String] = []
     @Published var moveError: String?
     @Published var lastGesture = ""
@@ -27,13 +32,77 @@ final class OnboardingModel: ObservableObject {
 
     func startWatching() {
         timer?.invalidate()
+        refreshAutomation()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self else { return }
             let now = AXIsProcessTrusted()
-            if now != self?.axTrusted { self?.axTrusted = now }
+            if now != self.axTrusted { self.axTrusted = now }
+            let rec = CGPreflightScreenCaptureAccess()
+            if rec != self.screenRecording { self.screenRecording = rec }
+            self.refreshAutomation()
         }
     }
 
     func stopWatching() { timer?.invalidate(); timer = nil }
+
+    /// Apps TrackEdge may talk to: installed browsers and media players.
+    var automationTargets: [(id: String, name: String)] {
+        let players = ["com.spotify.client", "com.apple.Music", "com.apple.TV", "com.apple.QuickTimePlayerX"]
+        return (Array(BrowserTabs.chromium) + [BrowserTabs.safari] + players).compactMap { id in
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
+            return (id, FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: ""))
+        }
+    }
+
+    /// Reads (never asks) whether macOS lets TrackEdge talk to each app.
+    func refreshAutomation() {
+        let targets = automationTargets.map(\.id)
+        automationQueue.async {
+            var result: [String: AutomationState] = [:]
+            for id in targets { result[id] = Self.automationState(id, ask: false) }
+            DispatchQueue.main.async { if result != self.automation { self.automation = result } }
+        }
+    }
+
+    static func automationState(_ bundle: String, ask: Bool) -> AutomationState {
+        guard NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first != nil else { return .notRunning }
+        var addr = AEAddressDesc()
+        let data = Array(bundle.utf8)
+        AECreateDesc(typeApplicationBundleID, data, data.count, &addr)
+        defer { AEDisposeDesc(&addr) }
+        switch AEDeterminePermissionToAutomateTarget(&addr, typeWildCard, typeWildCard, ask) {
+        case noErr: return .allowed
+        case OSStatus(errAEEventNotPermitted): return .denied
+        case OSStatus(procNotFound): return .notRunning
+        default: return .notAsked
+        }
+    }
+
+    /// Shows macOS's own "TrackEdge wants to control …" dialog for one app.
+    func askAutomation(_ bundle: String) {
+        if NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first == nil,
+           let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) {
+            // Open it quietly first; macOS can only ask about a running app.
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = false
+            NSWorkspace.shared.openApplication(at: url, configuration: cfg) { _, _ in
+                DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { self.askAutomation(bundle) }
+            }
+            return
+        }
+        automationQueue.async {
+            _ = Self.automationState(bundle, ask: true)
+            self.refreshAutomation()
+        }
+    }
+
+    func askScreenRecording() {
+        if !CGRequestScreenCaptureAccess() { Self.openPane("Privacy_ScreenCapture") }
+    }
+
+    static func openPane(_ anchor: String) {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")!)
+    }
 
     func next() {
         let s = steps
@@ -220,38 +289,99 @@ private struct LocationStep: View {
     }
 }
 
+/// Every permission TrackEdge can use, with its live state and a button
+/// that asks for it or opens the exact page in System Settings.
+struct PermissionRows: View {
+    @ObservedObject var model = OnboardingModel.shared
+
+    var body: some View {
+        PermissionRow(state: model.axTrusted ? .on : .off, symbol: "accessibility", title: "Accessibility",
+                      detail: "Needed. Switching windows, the typing guard, keeping the pointer still.",
+                      button: "Allow…", action: model.askAccessibility,
+                      open: { OnboardingModel.openPane("Privacy_Accessibility") })
+        PermissionRow(state: model.screenRecording ? .on : .off, symbol: "rectangle.dashed.badge.record",
+                      title: "Screen Recording (optional)",
+                      detail: "Live pictures of your windows in the switcher. They stay in memory and are never saved.",
+                      button: "Allow…", action: model.askScreenRecording,
+                      open: { OnboardingModel.openPane("Privacy_ScreenCapture") })
+        let targets = model.automationTargets
+        if !targets.isEmpty {
+            PermissionRow(state: targets.allSatisfy { model.automation[$0.id] == .allowed } ? .on : .partial,
+                          symbol: "applescript", title: "Browsers and players (optional)",
+                          detail: "Tabs in the switcher, back to your last tab, and exact seeking in Spotify, Music, TV and QuickTime.",
+                          button: nil, action: {}, open: { OnboardingModel.openPane("Privacy_Automation") })
+            FlowChips(targets: targets)
+        }
+    }
+}
+
+private struct FlowChips: View {
+    @ObservedObject var model = OnboardingModel.shared
+    let targets: [(id: String, name: String)]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(targets, id: \.id) { t in
+                let st = model.automation[t.id] ?? .notRunning
+                Button {
+                    if st == .denied { OnboardingModel.openPane("Privacy_Automation") } else { model.askAutomation(t.id) }
+                } label: {
+                    Label(t.name, systemImage: st == .allowed ? "checkmark.circle.fill" : st == .denied ? "exclamationmark.circle" : "plus.circle")
+                }
+                .controlSize(.small)
+                .disabled(st == .allowed)
+                .help(st == .denied ? "Turned off in System Settings › Automation. Click to open it." : "Ask macOS to let TrackEdge talk to \(t.name).")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 40)
+    }
+}
+
+struct PermissionRow: View {
+    enum State { case on, off, partial }
+    let state: State
+    let symbol: String
+    let title: String
+    let detail: String
+    let button: String?
+    let action: () -> Void
+    let open: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: state == .on ? "checkmark.circle.fill" : symbol)
+                .font(.system(size: 17)).foregroundStyle(state == .on ? Color.green : Color.secondary).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            if state == .on {
+                Text("Allowed").font(.callout).foregroundStyle(.secondary)
+            } else {
+                if let button { Button(button, action: action) }
+                Button { open() } label: { Image(systemName: "arrow.up.forward.app") }
+                    .buttonStyle(.borderless).help("Open this page in System Settings")
+            }
+        }
+        .animation(.snappy, value: state == .on)
+    }
+}
+
 private struct PermissionsStep: View {
     @ObservedObject var model = OnboardingModel.shared
     var body: some View {
-        VStack(spacing: 22) {
+        VStack(spacing: 20) {
             StepTitle(symbol: "lock.shield.fill", colors: (.green, Color(red: 0.1, green: 0.5, blue: 0.3)),
-                      title: "Two permissions",
-                      text: "Volume, brightness and keyboard light work without any. These two switch on the rest. TrackEdge never goes online.")
-            PermissionCard(ok: model.axTrusted, symbol: "accessibility",
-                           title: "Accessibility",
-                           detail: model.axTrusted
-                               ? "Allowed. Window switching, the typing guard and shortcuts are on."
-                               : "For switching to a window, ⌥Tab, the typing guard and stopping edge taps from clicking. Switch TrackEdge on in the list that opens.",
-                           button: model.axTrusted ? nil : "Allow…") { model.askAccessibility() }
+                      title: "Permissions",
+                      text: "Volume, brightness and keyboard light need none. Each button asks macOS, or opens the exact page in System Settings. TrackEdge never goes online.")
+            VStack(alignment: .leading, spacing: 14) { PermissionRows() }
+                .padding(16)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.05)))
             if !model.axTrusted {
                 Text("Already on in that list but still not allowed? An older copy holds it. Select TrackEdge, remove it with −, then add it again with +.")
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
-            }
-            PermissionCard(ok: !model.browsersAsked.isEmpty, symbol: "safari.fill",
-                           title: "Browser tabs (optional)",
-                           detail: "Lets a flick go back to your last tab. macOS asks once per browser; open the browser, then allow it here.",
-                           button: nil) {}
-            if !model.installedBrowsers.isEmpty {
-                HStack(spacing: 8) {
-                    ForEach(model.installedBrowsers, id: \.id) { b in
-                        Button {
-                            model.askBrowser(b.id)
-                        } label: {
-                            Label(b.name, systemImage: model.browsersAsked.contains(b.id) ? "checkmark.circle.fill" : "plus.circle")
-                        }
-                        .disabled(model.browsersAsked.contains(b.id))
-                    }
-                }
             }
             if let e = model.moveError { Text(e).font(.caption).foregroundStyle(.secondary) }
             Spacer(minLength: 0)

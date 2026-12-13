@@ -127,16 +127,22 @@ final class ExclusionModel: ObservableObject {
 
 // MARK: - Shell
 
+/// A page or feature symbol in the native manner: monochrome, no colour
+/// blocks. Large ones sit on a quiet rounded square.
 struct Tile: View {
     let symbol: String
     let colors: (Color, Color)
     var size: CGFloat = 22
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
-            .fill(LinearGradient(colors: [colors.0, colors.1], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .frame(width: size, height: size)
-            .overlay(Image(systemName: symbol).font(.system(size: size * 0.5, weight: .semibold)).foregroundStyle(.white))
+        if size <= 30 {
+            Image(systemName: symbol).font(.system(size: size * 0.62)).foregroundStyle(.secondary).frame(width: size, height: size)
+        } else {
+            RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+                .fill(Color.primary.opacity(0.07))
+                .frame(width: size, height: size)
+                .overlay(Image(systemName: symbol).font(.system(size: size * 0.45, weight: .medium)).foregroundStyle(.primary.opacity(0.8)))
+        }
     }
 }
 
@@ -149,7 +155,7 @@ struct SettingsView: View {
                 ForEach(Array(Page.groups.enumerated()), id: \.offset) { _, group in
                     Section {
                         ForEach(group) { p in
-                            Label { Text(p.title) } icon: { Tile(symbol: p.symbol, colors: p.tint) }
+                            Label(p.title, systemImage: p.symbol)
                                 .tag(p)
                         }
                     }
@@ -172,8 +178,6 @@ struct SettingsView: View {
                 case .about: AboutPage()
                 }
             }
-            // Every choice is visible at once: no pop-up menus anywhere in Settings.
-            .pickerStyle(.radioGroup)
             .navigationTitle((nav.page ?? .overview).title)
         }
         .frame(minWidth: 760, minHeight: 560)
@@ -186,14 +190,7 @@ struct PageHeader: View {
     let text: String
 
     var body: some View {
-        HStack(alignment: .center, spacing: 14) {
-            Tile(symbol: page.symbol, colors: page.tint, size: 44)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(page.title).font(.title2.weight(.semibold))
-                Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.vertical, 6)
+        Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -206,42 +203,35 @@ struct TrackpadPicture: View {
     @AppStorage(Key.edgeAction(.bottom)) var bottom = EdgeAction.windows.rawValue
     @AppStorage(Key.enabled) var enabled = true
 
-    private func colors(_ raw: String) -> [Color] {
-        let a = EdgeAction(rawValue: raw) ?? .none
-        let t = Theme.colors(a)
-        return a == .none ? [.gray.opacity(0.25), .gray.opacity(0.25)] : [Color(nsColor: t.0), Color(nsColor: t.1)]
-    }
-
     var body: some View {
         GeometryReader { g in
-            let w = g.size.width, h = g.size.height, bar: CGFloat = 12, inset: CGFloat = 14
+            let w = g.size.width, h = g.size.height, bar: CGFloat = 5, inset: CGFloat = 12
             ZStack {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(white: 0.20), Color(white: 0.10)], startPoint: .top, endPoint: .bottom))
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(.white.opacity(0.15)))
-                edge(left, vertical: true).frame(width: bar, height: h * 0.62).position(x: inset + bar / 2, y: h / 2)
-                edge(right, vertical: true).frame(width: bar, height: h * 0.62).position(x: w - inset - bar / 2, y: h / 2)
-                edge(top, vertical: false).frame(width: w * 0.62, height: bar).position(x: w / 2, y: inset + bar / 2)
-                edge(bottom, vertical: false).frame(width: w * 0.62, height: bar).position(x: w / 2, y: h - inset - bar / 2)
-                label(left).position(x: inset + bar + 52, y: h / 2)
-                label(right).position(x: w - inset - bar - 52, y: h / 2)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color.primary.opacity(0.04))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
+                edge(left).frame(width: bar, height: h * 0.6).position(x: inset + bar / 2, y: h / 2)
+                edge(right).frame(width: bar, height: h * 0.6).position(x: w - inset - bar / 2, y: h / 2)
+                edge(top).frame(width: w * 0.6, height: bar).position(x: w / 2, y: inset + bar / 2)
+                edge(bottom).frame(width: w * 0.6, height: bar).position(x: w / 2, y: h - inset - bar / 2)
+                label(left).position(x: inset + bar + 60, y: h / 2)
+                label(right).position(x: w - inset - bar - 60, y: h / 2)
                 label(top).position(x: w / 2, y: inset + bar + 18)
                 label(bottom).position(x: w / 2, y: h - inset - bar - 18)
             }
-            .saturation(enabled ? 1 : 0)
-            .opacity(enabled ? 1 : 0.55)
+            .opacity(enabled ? 1 : 0.5)
         }
     }
 
-    private func edge(_ raw: String, vertical: Bool) -> some View {
-        Capsule().fill(LinearGradient(colors: colors(raw), startPoint: vertical ? .bottom : .leading, endPoint: vertical ? .top : .trailing))
-            .shadow(color: colors(raw)[0].opacity(0.8), radius: 8)
+    private func edge(_ raw: String) -> some View {
+        let on = (EdgeAction(rawValue: raw) ?? .none) != .none && enabled
+        return Capsule().fill(on ? Color.accentColor : Color.primary.opacity(0.15))
     }
 
     private func label(_ raw: String) -> some View {
         let a = EdgeAction(rawValue: raw) ?? .none
-        return Label(a.label, systemImage: a.symbol)
-            .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(a == .none ? 0.35 : 0.9))
+        return Label(a == .none ? "Nothing" : a.label, systemImage: a == .none ? "nosign" : a.symbol)
+            .font(.callout).foregroundStyle(a == .none ? .tertiary : .secondary)
     }
 }
 
@@ -255,7 +245,7 @@ struct OverviewPage: View {
     var body: some View {
         Form {
             Section {
-                TrackpadPicture().frame(height: 230).padding(.vertical, 8)
+                TrackpadPicture().frame(height: 190).padding(.vertical, 8)
                 Toggle(isOn: $enabled) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("TrackEdge is \(enabled ? "on" : "paused")").font(.headline)
@@ -272,13 +262,14 @@ struct OverviewPage: View {
                 HowRow(symbol: "light.max", action: .backlight, text: "Slide sideways along the top edge. Double-tap to turn the keys dark and back.")
                 HowRow(symbol: "macwindow.on.rectangle", action: .windows, text: "Flick right along the bottom: back to your last window. Keep sliding for older ones. Flick left: last browser tab. Double-tap: all windows.")
             }
-            Section("Status") {
-                StatusRow(ok: perms.axTrusted, text: perms.axTrusted ? "Accessibility allowed" : "Accessibility not allowed yet: switching windows, the switcher's scrolling, the typing guard and keeping the pointer still need it",
-                          button: perms.axTrusted ? nil : "Open Settings", url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+            Section("Permissions") {
+                PermissionRows()
                 if !perms.axTrusted {
                     Text("Already switched on in that list? macOS keeps the permission of an older copy. Select TrackEdge, remove it with −, then add it again with +.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+            }
+            Section("Hardware") {
                 StatusRow(ok: DDC.shared.controllableCount > 0, text: "External displays with brightness control: \(DDC.shared.controllableCount)")
                 StatusRow(ok: KeyboardBacklight.available, text: KeyboardBacklight.available ? "Keyboard light found" : "No keyboard light on this Mac")
             }
@@ -323,7 +314,7 @@ struct StatusRow: View {
 struct EdgesPage: View {
     var body: some View {
         Form {
-            Section { PageHeader(page: .edges, text: "Choose what each edge does. Any edge can take any job.") }
+            Section {} header: { PageHeader(page: .edges, text: "Choose what each edge does. Any edge can take any job.").textCase(nil).padding(.bottom, -6) }
             ForEach(Edge.allCases, id: \.self) { e in EdgeRow(edge: e) }
             CornerSummary()
             Section {
@@ -348,7 +339,12 @@ struct EdgeRow: View {
 
     var body: some View {
         Section("\(edge.rawValue.capitalized) edge") {
-            ChoiceGrid(options: EdgeAction.allCases.map { ($0.rawValue, $0 == .none ? "Nothing" : $0.label, $0 == .none ? "nosign" : $0.symbol) }, selection: $action, minWidth: 165)
+            Picker("Does", selection: $action) {
+                ForEach(EdgeAction.allCases, id: \.rawValue) { a in
+                    Label(a == .none ? "Nothing" : a.label, systemImage: a == .none ? "nosign" : a.symbol).tag(a.rawValue)
+                }
+            }
+            .pickerStyle(.menu)
             Toggle(edge.isVertical ? "Reverse direction (slide down to raise)" : "Reverse direction (slide left to raise)", isOn: $invert)
         }
     }
@@ -357,7 +353,7 @@ struct EdgeRow: View {
 struct CornersPage: View {
     var body: some View {
         Form {
-            Section { PageHeader(page: .corners, text: "Double-tap a corner of the trackpad for a quick action. A double-tap is needed so a stray tap never fires one.") }
+            Section {} header: { PageHeader(page: .corners, text: "Double-tap a corner of the trackpad for a quick action. A double-tap is needed so a stray tap never fires one.").textCase(nil).padding(.bottom, -6) }
             Section {
                 ForEach(Corner.allCases, id: \.self) { c in CornerRow(corner: c) }
             }
@@ -385,11 +381,12 @@ struct CornerRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline)
-            ChoiceGrid(options: CornerAction.allCases.map { ($0.rawValue, $0.label, $0.symbol) }, selection: $action, minWidth: 150)
+        Picker(title, selection: $action) {
+            ForEach(CornerAction.allCases, id: \.rawValue) { a in
+                Label(a.label, systemImage: a.symbol).tag(a.rawValue)
+            }
         }
-        .padding(.vertical, 4)
+        .pickerStyle(.menu)
     }
 }
 
@@ -401,7 +398,7 @@ struct VolumePage: View {
 
     var body: some View {
         Form {
-            Section { PageHeader(page: .volume, text: "Sound for whatever is playing now: speakers, headphones, AirPods or a monitor's speakers.") }
+            Section {} header: { PageHeader(page: .volume, text: "Sound for whatever is playing now: speakers, headphones, AirPods or a monitor's speakers.").textCase(nil).padding(.bottom, -6) }
             Section("Double-tap") {
                 Picker("Double-tap the edge", selection: $doubleTap) {
                     Text("Off").tag("off"); Text("Mute").tag("mute"); Text("25%").tag("25"); Text("50%").tag("50"); Text("My level").tag("custom")
@@ -426,7 +423,7 @@ struct BrightnessPage: View {
 
     var body: some View {
         Form {
-            Section { PageHeader(page: .brightness, text: "Built-in screen directly; external monitors over DDC/CI, the same channel as the monitor's own buttons.") }
+            Section {} header: { PageHeader(page: .brightness, text: "Built-in screen directly; external monitors over DDC/CI, the same channel as the monitor's own buttons.").textCase(nil).padding(.bottom, -6) }
             Section("Which screen") {
                 Picker("Change", selection: $target) {
                     Text("The screen my pointer is on").tag("pointer")
@@ -456,7 +453,7 @@ struct BacklightPage: View {
 
     var body: some View {
         Form {
-            Section { PageHeader(page: .backlight, text: "The keyboard's own light. Works without the F-keys.") }
+            Section {} header: { PageHeader(page: .backlight, text: "The keyboard's own light. Works without the F-keys.").textCase(nil).padding(.bottom, -6) }
             Section("Music and video") {
                 Toggle("Seek through music or video when it's in front", isOn: $seek)
                 Text("Only for the app in front. Slow slides move a few seconds, quick ones jump far. Spotify and Music move to the exact second. Double-tap plays or pauses. Anywhere else this edge is the keyboard light.")
@@ -490,7 +487,7 @@ struct WindowsPage: View {
 
     var body: some View {
         Form {
-            Section { PageHeader(page: .windows, text: "Go back and forth between the two things you use most: windows, or tabs in your browser.") }
+            Section {} header: { PageHeader(page: .windows, text: "Go back and forth between the two things you use most: windows, or tabs in your browser.").textCase(nil).padding(.bottom, -6) }
             Section("Gestures on the switching edge") {
                 GestureRow(gesture: "Flick right", result: "Back to the window you just left. Flick again to return: a one-move toggle.")
                 GestureRow(gesture: "Slide right", result: "A strip of your apps, every Space, most recent first. Lift to switch; slide off the edge to cancel.")
@@ -560,7 +557,7 @@ struct FeelPage: View {
 
     var body: some View {
         Form {
-            Section { PageHeader(page: .feel, text: "How a slide responds under your finger.") }
+            Section {} header: { PageHeader(page: .feel, text: "How a slide responds under your finger.").textCase(nil).padding(.bottom, -6) }
             Section("Movement") {
                 VStack(alignment: .leading) {
                     HStack { Text("Speed"); Spacer(); Text("\(Int(speed * 100))%").monospacedDigit().foregroundStyle(.secondary) }
@@ -590,14 +587,19 @@ struct FeelPage: View {
             Section("Sound") {
                 Toggle("Click sounds with each tick", isOn: $tickSound)
                 if tickSound {
-                    Text("Recorded").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    ChoiceGrid(options: TickStyle.allCases.filter { $0.file != nil }.map { ($0.rawValue, $0.label, $0.symbol) },
-                               selection: $tickStyle, minWidth: 130)
+                    HStack {
+                        Picker("Sound", selection: $tickStyle) {
+                            Section("Recorded") {
+                                ForEach(TickStyle.allCases.filter { $0.file != nil }, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
+                            }
+                            Section("Made by TrackEdge") {
+                                ForEach(TickStyle.allCases.filter { $0.file == nil }, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
+                            }
+                        }
+                        .pickerStyle(.menu)
                         .onChange(of: tickStyle) { _ in HapticTester.play() }
-                    Text("Made by TrackEdge").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    ChoiceGrid(options: TickStyle.allCases.filter { $0.file == nil }.map { ($0.rawValue, $0.label, $0.symbol) },
-                               selection: $tickStyle, minWidth: 130)
-                    Button("Try") { HapticTester.play() }
+                        Button("Try") { HapticTester.play() }
+                    }
                     LabeledSlider(title: "Click volume", value: $tickVolume, range: 5...100, step: 5)
                     Text("Picking one plays it. Each is a single short click, kept quiet and free of deep bass so it's gentle on the speakers, and mixed under the Mac's volume. They go with the haptic ticks: a light one when an edge takes over, one every 10%, a deeper one at either end.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -629,7 +631,7 @@ struct ZonesPage: View {
 
     var body: some View {
         Form {
-            Section { PageHeader(page: .zones, text: "Where the edges are and how deliberate a slide must be. Touch the trackpad to see your finger below.") }
+            Section {} header: { PageHeader(page: .zones, text: "Where the edges are and how deliberate a slide must be. Touch the trackpad to see your finger below.").textCase(nil).padding(.bottom, -6) }
             Section {
                 LiveZonesView().frame(height: 250).listRowInsets(EdgeInsets())
             }
@@ -661,7 +663,7 @@ struct ClashesPage: View {
 
     var body: some View {
         Form {
-            Section { PageHeader(page: .clashes, text: "Keep TrackEdge out of the way of your typing, your other apps and macOS's own gestures. Two-, three- and four-finger gestures are never touched.") }
+            Section {} header: { PageHeader(page: .clashes, text: "Keep TrackEdge out of the way of your typing, your other apps and macOS's own gestures. Two-, three- and four-finger gestures are never touched.").textCase(nil).padding(.bottom, -6) }
             Section("While typing") {
                 Toggle("Ignore edges right after a key press", isOn: $typing)
                 if typing { LabeledSlider(title: "For", value: $typingMs, range: 200...1500, unit: " ms", step: 50) }

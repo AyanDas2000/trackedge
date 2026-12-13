@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Permissions in one place, in the setup guide and in Settings › Overview: Accessibility, Screen Recording and each browser or player, with live state. Each button asks macOS directly or opens the exact page in System Settings.
+- Settings in the native Golden Gate manner: plain sidebar symbols, no colour blocks, menus for edge and corner jobs and click sounds, a quiet trackpad picture.
+- `--glass-shots <dir>` captures real on-screen pictures of the glass over TrackEdge's own backdrop (TE_LOOK=light for light mode).
 - Switcher redesigned: a glass row of apps with their names and tab counts, a tinted highlight, and — after a rest — a separate glass window above the app with live pictures of its windows (or its tabs), outlined as you slide through them.
 - One pop-up style everywhere: the Mac's own capsule. Volume and keyboard light use macOS's real one; brightness on external screens (or when another app holds the brightness keys) gets a faithful copy, centred under the menu bar of each screen being changed.
 - The switcher looks and moves like the Mac's own ⌘Tab: one row of app icons on glass, a soft highlight that glides to your pick, its name underneath. Opened tabs sit between hairlines; no coloured tiles. Follows light and dark mode.

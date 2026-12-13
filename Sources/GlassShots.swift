@@ -1,0 +1,91 @@
+// --glass-shots <dir>: real on-screen pictures of TrackEdge's glass. Puts up
+// its own backdrop (a soft gradient, nothing of the user's) and draws Settings,
+// the switcher and a pop-up over it, then captures just that area.
+// TE_LOOK=light for light mode.
+
+import AppKit
+import SwiftUI
+
+enum GlassShots {
+    static var keep: [NSWindow] = []
+
+    static func run(to dir: String) {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        app.appearance = NSAppearance(named: Previews.look)
+        let screen = NSScreen.screens[0]
+        let area = screen.visibleFrame.insetBy(dx: 0, dy: 40)
+
+        // Backdrop: a calm wallpaper-like gradient with a few soft shapes for the glass to bend.
+        let backdrop = NSWindow(contentRect: area, styleMask: .borderless, backing: .buffered, defer: false)
+        backdrop.level = .floating
+        backdrop.isOpaque = true
+        let light = Previews.look == .aqua
+        backdrop.contentView = NSHostingView(rootView: ZStack {
+            LinearGradient(colors: light ? [Color(red: 0.80, green: 0.86, blue: 0.97), Color(red: 0.96, green: 0.86, blue: 0.90)]
+                                          : [Color(red: 0.10, green: 0.12, blue: 0.24), Color(red: 0.26, green: 0.14, blue: 0.30)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle().fill(Color.orange.opacity(0.55)).frame(width: 420).blur(radius: 30).offset(x: -260, y: 120)
+            Circle().fill(Color.blue.opacity(0.5)).frame(width: 380).blur(radius: 30).offset(x: 300, y: -140)
+            Circle().fill(Color.green.opacity(0.35)).frame(width: 300).blur(radius: 30).offset(x: 120, y: 220)
+        })
+        backdrop.orderFrontRegardless()
+        keep.append(backdrop)
+
+        func capture(_ r: NSRect, _ name: String) {
+            let top = NSScreen.screens[0].frame.maxY
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            p.arguments = ["-x", "-R\(Int(r.minX)),\(Int(top - r.maxY)),\(Int(r.width)),\(Int(r.height))", "\(dir)/\(name).png"]
+            try? p.run(); p.waitUntilExit()
+        }
+
+        var steps: [(Double, () -> Void)] = []
+        // Settings, a few pages.
+        let settings = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+        settings.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        settings.toolbarStyle = .unified
+        settings.title = "TrackEdge"
+        settings.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
+        settings.setContentSize(NSSize(width: 820, height: 600))
+        settings.setFrameOrigin(NSPoint(x: area.midX - 410, y: area.midY - 300))
+        keep.append(settings)
+        for page in [Page.overview, .edges, .corners, .windows, .feel] {
+            steps.append((0.2, { SettingsNav.shared.page = page; settings.orderFrontRegardless(); settings.makeKey() }))
+            steps.append((1.0, { capture(settings.frame.insetBy(dx: -24, dy: -24), "settings-\(page.rawValue)") }))
+        }
+        steps.append((0.1, { settings.orderOut(nil) }))
+
+        // The switcher with Safari opened.
+        let switcher = SwitcherPanel()
+        steps.append((0.2, {
+            func icon(_ p: String) -> NSImage { NSWorkspace.shared.icon(forFile: p) }
+            let safari = icon("/Applications/Safari.app")
+            func card(_ p: String, _ n: String, _ count: Int = 0) -> SwitchItem {
+                SwitchItem(icon: icon(p), title: n, subtitle: n, activate: {}, group: n, groupLabel: "", expandable: count)
+            }
+            func tab(_ t: String, _ site: String) -> SwitchItem {
+                SwitchItem(icon: safari, title: t, subtitle: "Safari · \(site)", activate: {}, group: "s-tabs", groupLabel: "Safari tabs", site: site)
+            }
+            let items = [card("/System/Applications/Notes.app", "Notes"), card("/Applications/Safari.app", "Safari", 4),
+                         tab("Pull request #42", "github.com"), tab("Event taps", "forums.swift.org"),
+                         tab("Weather this week", "weather.com"), tab("Docs: NSPanel", "developer.apple.com"),
+                         card("/System/Applications/Mail.app", "Mail"), card("/System/Library/CoreServices/Finder.app", "Finder"),
+                         card("/System/Applications/Music.app", "Music")]
+            switcher.present(items: items, selected: 3, on: screen, footer: "")
+        }))
+        steps.append((1.0, { capture(switcher.frame.union(switcher.windowsPanel.frame).insetBy(dx: -40, dy: -40), "switcher") }))
+        steps.append((0.1, { switcher.dismiss() }))
+
+        // The pop-up.
+        let capsule = MacCapsuleHUD()
+        steps.append((0.4, { capsule.show(symbol: "speaker.wave.2.fill", level: 0.64, on: screen) }))
+        steps.append((0.5, { capture(capsule.frame.insetBy(dx: -40, dy: -30), "popup") }))
+        steps.append((0.3, { exit(0) }))
+
+        var t = 0.5
+        for (delay, step) in steps { t += delay; DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: step) }
+        app.run()
+    }
+}
