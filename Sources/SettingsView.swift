@@ -527,6 +527,9 @@ struct FeelPage: View {
     @AppStorage(Key.shiftFine) var shiftFine = true
     @AppStorage(Key.haptics) var haptics = true
     @AppStorage(Key.hapticStrength) var strength = 2
+    @AppStorage(Key.tickSound) var tickSound = false
+    @AppStorage(Key.tickStyle) var tickStyle = "soft"
+    @AppStorage(Key.tickVolume) var tickVolume = 35
     @AppStorage(Key.freezeCursor) var freeze = true
     @AppStorage(Key.showHUD) var hud = true
     @AppStorage(Key.hudPosition) var hudPosition = "bottom"
@@ -560,6 +563,20 @@ struct FeelPage: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Toggle("Keep the pointer still while adjusting", isOn: $freeze)
+            }
+            Section("Sound") {
+                Toggle("Click sounds with each tick", isOn: $tickSound)
+                if tickSound {
+                    HStack {
+                        Picker("Sound", selection: $tickStyle) {
+                            ForEach(TickStyle.allCases) { Text($0.label).tag($0.rawValue) }
+                        }.pickerStyle(.segmented)
+                        Button("Try") { HapticTester.play() }
+                    }
+                    LabeledSlider(title: "Click volume", value: $tickVolume, range: 5...100, step: 5)
+                    Text("Quiet clicks made by TrackEdge itself, mixed under the Mac's volume. They go with the haptic ticks: a light one when an edge takes over, one every 10%, a deeper one at either end.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             Section("On-screen level") {
                 Toggle("Show it", isOn: $hud)

@@ -288,6 +288,7 @@ private struct LoginStep: View {
     @ObservedObject var login = LoginModel.shared
     @AppStorage(Key.haptics) var haptics = true
     @AppStorage(Key.hudStyle) var hudStyle = "mac"
+    @AppStorage(Key.tickSound) var tickSound = false
 
     var body: some View {
         VStack(spacing: 24) {
@@ -299,6 +300,8 @@ private struct LoginStep: View {
                     .padding(14)
                 Divider()
                 Toggle("Tick on the trackpad as levels change", isOn: $haptics).padding(14)
+                Divider()
+                Toggle("Play a soft click with each tick", isOn: $tickSound).padding(14)
                 Divider()
                 Picker("On-screen level", selection: $hudStyle) {
                     Text("Like macOS").tag("mac"); Text("TrackEdge colours").tag("trackedge")

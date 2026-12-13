@@ -516,10 +516,18 @@ final class EdgeController {
     /// One click on the trackpad. Detents are rate-limited so a fast slide
     /// reads as a few crisp clicks rather than a buzz.
     func haptic(_ kind: HapticKind) {
-        guard Prefs.d.bool(forKey: Key.haptics) else { return }
+        let feel = Prefs.d.bool(forKey: Key.haptics), sound = Prefs.d.bool(forKey: Key.tickSound)
+        guard feel || sound else { return }
         let now = ProcessInfo.processInfo.systemUptime
         if kind == .detent && now - lastHapticUptime < 0.045 { return }
         lastHapticUptime = now
+        if sound {
+            let name: String
+            switch kind { case .engage: name = "engage"; case .detent: name = "detent"; case .wall: name = "wall"; case .action: name = "action" }
+            TickSound.shared.play(name, style: TickStyle(rawValue: Prefs.d.string(forKey: Key.tickStyle) ?? "") ?? .soft,
+                                  volume: Float(Prefs.d.integer(forKey: Key.tickVolume)) / 100)
+        }
+        guard feel else { return }
         let base = Int32(max(1, min(6, Prefs.d.integer(forKey: Key.hapticStrength))))
         let strength: Int32
         switch kind {

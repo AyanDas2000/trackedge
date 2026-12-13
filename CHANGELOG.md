@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Optional click sounds with each haptic tick: soft, crisp or wooden, made by the app itself, with their own volume and a Try button.
+
 ## 2.0.0
 
 - Any job on any edge: volume, brightness, keyboard light, windows & tabs, apps, music.

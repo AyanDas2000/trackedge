@@ -200,6 +200,9 @@ if args.contains("--selftest") {
 } else if let i = args.firstIndex(of: "--render-previews"), i + 1 < args.count {
     Previews.run(to: args[i + 1])
     exit(0)
+} else if let i = args.firstIndex(of: "--export-ticks"), i + 1 < args.count {
+    TickSound.shared.export(to: args[i + 1])
+    exit(0)
 } else if let i = args.firstIndex(of: "--sim"), i + 1 < args.count {
     Simulator.send(args[i + 1])
     exit(0)

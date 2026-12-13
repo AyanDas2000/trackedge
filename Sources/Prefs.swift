@@ -97,7 +97,10 @@ enum Key {
     static let freezeCursor = "freezeCursor"
     static let showHUD = "showHUD"
     static let hudPosition = "hudPosition"       // bottom | top | center (TrackEdge style)
-    static let hudStyle = "hudStyle"             // mac | trackedge
+    static let hudStyle = "hudStyle"
+    static let tickSound = "tickSound"           // click sounds with the haptics
+    static let tickStyle = "tickStyle"           // soft | crisp | wood
+    static let tickVolume = "tickVolume"         // 0 ... 100"             // mac | trackedge
     static let axPrompted = "axPrompted"
     static let feedbackSound = "feedbackSound"
     static let volumeDoubleTap = "volumeDoubleTap"         // off | mute | 25 | 50 | custom
@@ -145,6 +148,9 @@ enum Prefs {
             Key.showHUD: true,
             Key.hudPosition: "bottom",
             Key.hudStyle: "mac",
+            Key.tickSound: false,
+            Key.tickStyle: "soft",
+            Key.tickVolume: 35,
             Key.feedbackSound: false,
             Key.volumeDoubleTap: "mute",
             Key.volumeCustom: 30,

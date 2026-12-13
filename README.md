@@ -42,7 +42,7 @@ Any edge can take any job: volume, brightness, keyboard light, windows & tabs, a
 ### Fine controls
 
 - Speed, acceleration (quick slides go further, slow ones stay precise), step size (smooth, 1, 5 or 10%), fine control, hold ⇧ Shift for fine control
-- Haptic detents every 10% (or every step), a firmer click at 0% and 100%, a light tick when an edge takes over; four strengths with a Try button; pointer held still while you adjust
+- Haptic detents every 10% (or every step), a firmer click at 0% and 100%, a light tick when an edge takes over; four strengths with a Try button; optional soft click sounds to match (soft, crisp or wooden, synthesised by the app, own volume); pointer held still while you adjust
 - An on-screen level in the macOS style (top right, follows light and dark mode) or in TrackEdge colours
 - Highest volume, lowest brightness, which screens brightness changes, volume click sound
 - Edge width, how far you slide before it engages, how long you hold first, side-edge height, reversed direction per edge
