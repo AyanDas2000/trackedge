@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Quick swipe on the windows edge: a fast swipe right goes straight to your latest app, however far it travels, with no strip flashing up; a fast swipe left goes to your last tab. A long, straight run along an edge now engages even when it is quicker than "Hold before it starts", which used to swallow quick swipes.
+- Glass frosting setting (Feel › On-screen level): Clear, Standard, Frosted or Solid, for the pop-ups and the switcher, in light and dark.
+- `--glass-shots` can target the second display (TE_SCREEN=1) and just the pop-ups (TE_ONLY=popups).
 - Default pop-up is now the glass capsule: the Mac's capsule (icon and 16 segments) made of Liquid Glass, in light and dark, for sound, each display and the keyboard light. Every style can still be chosen: Glass capsule, Solid capsule, Control Center, Colourful.
 - New app icon in the Golden Gate manner: a frosted glass trackpad on a light body, one lit edge in the system blue.
 - New default pop-up: a Liquid Glass panel in the manner of Control Center's modules (title, thin slider between a small and a large icon), for sound, each display's brightness and the keyboard light, in light and dark. The capsule stays as an option.

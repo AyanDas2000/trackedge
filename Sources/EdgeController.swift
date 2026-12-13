@@ -495,8 +495,15 @@ final class EdgeController {
         }
     }
 
+    /// When the current slide started, to tell a quick swipe from a slide.
+    private var gestureStart: TimeInterval = 0
+    /// A swipe quicker than this switches straight to the latest app (right)
+    /// or tab (left), however far it travelled.
+    private let quickSwipe: TimeInterval = 0.22
+
     private func began(_ edge: Edge) {
         let a = Prefs.action(edge)
+        gestureStart = ProcessInfo.processInfo.systemUptime
         flickAccum = 0
         flickDone = false
         lastSlideTime = 0
@@ -533,7 +540,10 @@ final class EdgeController {
                     scrubbing = true
                     switcher.beginScrub(a == .apps ? .apps : .windows)
                 }
-                let steps = max(0, Int((flickAccum - 0.06) / 0.065) + 1)
+                var steps = max(0, Int((flickAccum - 0.06) / 0.065) + 1)
+                // Still within a quick swipe: hold at the latest app, so the
+                // strip doesn't flash up and a fast swipe lands one step back.
+                if ProcessInfo.processInfo.systemUptime - gestureStart < quickSwipe { steps = min(steps, 1) }
                 switcher.scrub(to: flickAccum > 0.03 ? steps : 0)
             } else if flickAccum < -0.06, !flickDone {
                 flickDone = true
@@ -624,6 +634,10 @@ final class EdgeController {
         let a = Prefs.action(edge)
         if scrubbing {
             scrubbing = false
+            if !cancelled, ProcessInfo.processInfo.systemUptime - gestureStart < quickSwipe, flickAccum > 0 {
+                switcher.scrub(to: 1)                  // a quick swipe: the latest app
+                if Prefs.d.bool(forKey: Key.allowSimulation) { simLog("quick swipe: latest app") }
+            }
             cancelled ? switcher.cancelScrub() : switcher.endScrub()
         }
         if a.isLevel { hud.hide(after: 1.0) }

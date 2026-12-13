@@ -555,6 +555,7 @@ struct FeelPage: View {
     @AppStorage(Key.showHUD) var hud = true
     @AppStorage(Key.hudPosition) var hudPosition = "bottom"
     @AppStorage(Key.hudStyle) var hudStyle = "glassCapsule"
+    @AppStorage(Key.glassLevel) var glassLevel = "standard"
 
     var body: some View {
         Form {
@@ -618,6 +619,13 @@ struct FeelPage: View {
                     Picker("Style", selection: $hudStyle) {
                         Text("Glass capsule").tag("glassCapsule"); Text("Solid capsule").tag("mac"); Text("Control Center").tag("glass"); Text("Colourful").tag("trackedge")
                     }.pickerStyle(.segmented)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Picker("Glass", selection: $glassLevel) {
+                        Text("Clear").tag("clear"); Text("Standard").tag("standard"); Text("Frosted").tag("frosted"); Text("Solid").tag("solid")
+                    }.pickerStyle(.segmented)
+                    Text("How see-through the glass of the pop-ups and the switcher is.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 if hud && hudStyle == "trackedge" {
                     Picker("Where", selection: $hudPosition) {

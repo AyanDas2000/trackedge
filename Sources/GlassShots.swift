@@ -14,7 +14,10 @@ enum GlassShots {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.appearance = NSAppearance(named: Previews.look)
-        let screen = NSScreen.screens[0]
+        // TE_SCREEN=1: the second display. TE_ONLY=popups: just the pop-ups.
+        let env = ProcessInfo.processInfo.environment
+        let screen = NSScreen.screens[min(Int(env["TE_SCREEN"] ?? "0") ?? 0, NSScreen.screens.count - 1)]
+        let popupsOnly = env["TE_ONLY"] == "popups"
         let area = screen.visibleFrame.insetBy(dx: 0, dy: 40)
 
         // Backdrop: a calm wallpaper-like gradient with a few soft shapes for the glass to bend.
@@ -42,6 +45,7 @@ enum GlassShots {
         }
 
         var steps: [(Double, () -> Void)] = []
+        if !popupsOnly {
         // Settings, a few pages.
         let settings = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
         settings.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -78,6 +82,8 @@ enum GlassShots {
         steps.append((1.0, { capture(switcher.frame.union(switcher.windowsPanel.frame).insetBy(dx: -40, dy: -40), "switcher") }))
         steps.append((0.1, { switcher.dismiss() }))
 
+        }
+
         // The pop-ups (the region stops short of the menu bar above them).
         func below(_ f: NSRect) -> NSRect { NSRect(x: f.minX - 40, y: f.minY - 30, width: f.width + 80, height: f.height + 30 + 7) }
         let module = GlassModuleHUD()
@@ -88,8 +94,21 @@ enum GlassShots {
         steps.append((0.1, { module.orderOut(nil) }))
         let glassCap = MacCapsuleHUD(glass: true)
         steps.append((0.4, { glassCap.show(symbol: "sun.max.fill", level: 0.62, on: screen) }))
+        steps.append((0.04, { capture(below(glassCap.frame), "life-1-fading-in") }))
         steps.append((0.6, { capture(below(glassCap.frame), "popup-glass-capsule") }))
-        steps.append((0.1, { glassCap.orderOut(nil) }))
+        // As in use: it fades out, sits hidden, then is shown again.
+        steps.append((2.5, { glassCap.show(symbol: "sun.max.fill", level: 0.40, on: screen) }))
+        steps.append((0.04, { capture(below(glassCap.frame), "life-2-fading-in-again") }))
+        steps.append((0.5, { capture(below(glassCap.frame), "life-3-shown-again") }))
+        steps.append((1.75, { capture(below(glassCap.frame), "life-4-fading-out") }))
+        // Each frosting level (put back as it was afterwards).
+        let savedLevel = Prefs.d.string(forKey: Key.glassLevel)
+        for level in ["clear", "standard", "frosted", "solid"] {
+            steps.append((0.3, { Prefs.d.set(level, forKey: Key.glassLevel); glassCap.show(symbol: "speaker.wave.2.fill", level: 0.5, on: screen) }))
+            steps.append((0.5, { capture(below(glassCap.frame), "glass-\(level)") }))
+        }
+        steps.append((0.1, { Prefs.d.set(savedLevel, forKey: Key.glassLevel) }))
+        steps.append((0.6, { glassCap.orderOut(nil) }))
         let capsule = MacCapsuleHUD()
         steps.append((0.4, { capsule.show(symbol: "speaker.wave.2.fill", level: 0.64, on: screen) }))
         steps.append((0.5, { capture(below(capsule.frame), "popup") }))

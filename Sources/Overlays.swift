@@ -65,6 +65,17 @@ class FloatingPanel: NSPanel {
             g.autoresizingMask = [.width, .height]
             g.contentView = content
             contentView = g
+            glassView = g
+            let frost = FrostView(frame: content.bounds)
+            frost.radius = radius
+            frost.autoresizingMask = [.width, .height]
+            content.addSubview(frost)
+            frostView = frost
+            applyGlassLevel()
+            glassObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification,
+                                                                   object: nil, queue: .main) { [weak self] _ in
+                self?.applyGlassLevel()
+            }
         } else {
             let v = NSVisualEffectView(frame: NSRect(origin: .zero, size: frame.size))
             v.material = .hudWindow
@@ -76,6 +87,19 @@ class FloatingPanel: NSPanel {
             contentView = v
         }
         return content
+    }
+
+    private var glassView: NSView?
+    private var frostView: FrostView?
+    private var glassObserver: NSObjectProtocol?
+
+    /// How frosted the glass is (Settings › Feel): clear, standard, frosted
+    /// or solid. The tint is the window colour, so it follows light and dark.
+    func applyGlassLevel() {
+        guard #available(macOS 26.0, *), let g = glassView as? NSGlassEffectView else { return }
+        let level = Prefs.d.string(forKey: Key.glassLevel) ?? "standard"
+        g.style = level == "clear" ? .clear : .regular
+        frostView?.amount = level == "frosted" ? 0.6 : level == "solid" ? 0.97 : 0
     }
 
     /// A stretchable rounded-rectangle mask: only the corners keep their shape.
@@ -958,5 +982,19 @@ private final class ModuleBody: NSView {
             ink.withAlphaComponent(dimmed ? 0.35 : 0.9).setFill()
             NSBezierPath(roundedRect: fill, xRadius: 2.5, yRadius: 2.5).fill()
         }
+    }
+}
+
+
+/// A layer of the window colour under a glass panel's content: how frosted
+/// it looks. Redrawn when light or dark changes.
+final class FrostView: NSView {
+    var radius: CGFloat = 20
+    var amount: CGFloat = 0 { didSet { isHidden = amount == 0; needsDisplay = true } }
+    override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.windowBackgroundColor.withAlphaComponent(amount).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
     }
 }

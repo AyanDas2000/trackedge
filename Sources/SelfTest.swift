@@ -70,6 +70,12 @@ enum SelfTest {
 
         let brush = run(path((0.97, 0.5), (0.97, 0.58), duration: 0.06))
         check("a brush shorter than 100 ms is ignored", began(brush) == nil)
+        var withBottom = RecognizerConfig(); withBottom.enabled.insert(.bottom)
+        let quick = run(path((0.20, 0.03), (0.75, 0.03), duration: 0.15), config: withBottom)
+        check("a quick long swipe along the bottom engages", began(quick) == .bottom)
+        var slowHold = withBottom; slowHold.minContact = 0.16
+        check("…even when the hold before it starts is long", began(run(path((0.20, 0.03), (0.75, 0.03), duration: 0.12), config: slowHold)) == .bottom)
+        check("a short quick brush still needs the hold", began(run(path((0.20, 0.03), (0.28, 0.03), duration: 0.08), config: slowHold)) == nil)
 
         var second = path((0.97, 0.3), (0.97, 0.7), duration: 0.5, lift: false)
         second.append(Frame(t: 0.6, touches: [Touch(id: 1, x: 0.97, y: 0.7, state: 4), Touch(id: 2, x: 0.5, y: 0.5, state: 4)]))

@@ -179,8 +179,11 @@ final class EdgeRecognizer {
                 let across = edge.isVertical ? dx : dy
                 if abs(across) > config.activation && abs(across) > abs(along) { continue } // moving off the edge
                 remaining.append(edge)
+                // A long, straight run along the edge is deliberate even when
+                // quick (a swipe); short moves must hold first, to skip brushes.
+                let deliberate = abs(along) >= 0.12 && abs(along) >= 3 * abs(across) && time - st >= 0.03
                 if activated == nil, config.enabled.contains(edge),
-                   time - st >= config.minContact,
+                   time - st >= config.minContact || deliberate,
                    abs(along) >= config.activation, abs(along) >= 1.5 * abs(across) {
                     activated = (edge, along)
                 }
