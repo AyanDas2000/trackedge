@@ -635,6 +635,7 @@ final class MacHUD: FloatingPanel {
             return v < 0.33 ? "speaker.wave.1.fill" : v < 0.66 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
         case .brightness: return v < 0.4 ? "sun.min.fill" : "sun.max.fill"
         case .backlight: return v < 0.01 ? "light.min" : "light.max"
+        case .media: return "play.fill"
         default: return kind.symbol
         }
     }
@@ -649,7 +650,7 @@ final class HUDHost {
 
     func show(action: EdgeAction, symbol: String, title: String, subtitle: String,
               value: Float?, muted: Bool = false, on screen: NSScreen) {
-        if useMac && action.isLevel {
+        if useMac && (action.isLevel || action == .media) {
             classic.hide(after: 0)
             mac.show(kind: action, title: title, detail: subtitle, value: value, muted: muted, on: screen)
         } else {

@@ -450,11 +450,17 @@ struct BrightnessPage: View {
 }
 
 struct BacklightPage: View {
+    @AppStorage(Key.seekWhenPlaying) var seek = true
     @AppStorage(Key.backlightDoubleTap) var doubleTap = "toggle"
 
     var body: some View {
         Form {
             Section { PageHeader(page: .backlight, text: "The keyboard's own light. Works without the F-keys.") }
+            Section("Music and video") {
+                Toggle("Seek through music or video when it's in front", isOn: $seek)
+                Text("With Spotify, Music, a video player, or YouTube, Netflix and other media sites in front, this edge moves through the timeline instead: Spotify and Music exactly, others in 5-second steps. Double-tap plays or pauses. Anywhere else it's the keyboard light.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section {
                 Picker("Double-tap the edge", selection: $doubleTap) {
                     Text("Off").tag("off"); Text("Lights off, then back").tag("toggle")

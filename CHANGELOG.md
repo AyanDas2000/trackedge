@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The keyboard-light edge seeks through music and video while they're in front: Spotify and Music exactly, with a timeline pop-up; video players and media sites with their own arrow keys. Double-tap plays or pauses. Can be switched off.
 - Optional click sounds with each haptic tick: soft, crisp or wooden, made by the app itself, with their own volume and a Try button.
 
 ## 2.0.0

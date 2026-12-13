@@ -27,6 +27,7 @@ Slide **one finger** along an edge of the trackpad. Normal pointing, scrolling a
 | **Left**: brightness | slide up / down | Changes the screen your pointer is on, including external monitors (DDC/CI, Apple Silicon) |
 | | double-tap | Brightest, dimmest or your own level, and back |
 | **Top**: keyboard light | slide sideways | Keyboard backlight, no F-keys needed |
+| | …with music or video in front | **Seeks through it instead**: Spotify and Music to the exact second with a timeline, video players and YouTube, Netflix and other media sites in 5-second steps. Double-tap plays or pauses |
 | | double-tap | Lights off, and back |
 | **Bottom**: windows & tabs | flick right | **Back to the window you just left.** Flick again to return: a one-move toggle, like a quick Alt+Tab on Windows |
 | | slide right and keep going | **One strip of every window and every browser tab**, grouped by app. Slide left or right to move through it, lift to switch, slide back to the start to cancel |
@@ -75,7 +76,7 @@ Requirements: macOS 14 or later, Apple Silicon or Intel, a built-in Force Touch 
 | Permission | Needed for | Without it |
 |---|---|---|
 | **Accessibility** (System Settings › Privacy & Security › Accessibility) | Switching to a specific window, scrolling in the switcher, the typing guard, ⌥Tab, ⌃⌥⌘T, swallowing edge tap-clicks, music keys | Volume, brightness and keyboard light still work |
-| **Automation** for your browser (asked once per browser) | Flick left to return to the last tab | Flick left goes to the last window instead |
+| **Automation** for your browser (asked once per browser), and for Spotify or Music | Tabs in the switcher, returning to the last tab, spotting a video site, exact seeking in Spotify and Music | Windows only; seeking falls back to 5-second steps |
 
 TrackEdge asks for Accessibility once. If you allowed it earlier and macOS keeps saying it isn't allowed (this happens after an update replaces the app), open the Accessibility list, select TrackEdge, remove it with **−**, then add it again with **+**.
 

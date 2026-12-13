@@ -142,6 +142,10 @@ final class BrowserTabs {
     private var history: [String: (current: TabRef?, previous: TabRef?)] = [:]
     private var timer: Timer?
     private var scripts: [String: NSAppleScript] = [:]
+    private var urls: [String: String] = [:]
+
+    /// Address of the tab in front of this browser, as of the last poll.
+    func frontURL(_ bundle: String) -> String? { urls[bundle] }
     var isOn = false { didSet { isOn ? start() : stop() } }
 
     static func supports(_ bundle: String?) -> Bool {
@@ -162,7 +166,7 @@ final class BrowserTabs {
             tell application id "\(bundle)"
               if (count of windows) is 0 then return ""
               set w to front window
-              return ((id of w) as text) & "|" & ((index of current tab of w) as text)
+              return ((id of w) as text) & "|" & ((index of current tab of w) as text) & "|" & (URL of current tab of w)
             end tell
             """
         }
@@ -170,7 +174,7 @@ final class BrowserTabs {
         tell application id "\(bundle)"
           if (count of windows) is 0 then return ""
           set w to front window
-          return ((id of w) as text) & "|" & ((id of active tab of w) as text)
+          return ((id of w) as text) & "|" & ((id of active tab of w) as text) & "|" & (URL of active tab of w)
         end tell
         """
     }
@@ -184,8 +188,9 @@ final class BrowserTabs {
         }()
         var err: NSDictionary?
         guard let out = script.executeAndReturnError(&err).stringValue, !out.isEmpty else { return }
-        let parts = out.split(separator: "|").map(String.init)
-        guard parts.count == 2 else { return }
+        let parts = out.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count >= 2 else { return }
+        if parts.count == 3 { urls[bundle] = parts[2] }
         let ref = TabRef(window: parts[0], tab: parts[1])
         var h = history[bundle] ?? (nil, nil)
         if h.current != ref {

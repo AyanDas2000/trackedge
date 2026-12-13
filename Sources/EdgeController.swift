@@ -149,8 +149,9 @@ final class EdgeController {
             config = c
             for r in recognizers.values { r.config = c; r.reset() }
         }
-        let wantsTabs = Prefs.enabled && Prefs.d.bool(forKey: Key.tabsOnFlickLeft)
-            && Edge.allCases.contains { Prefs.action($0) == .windows }
+        let wantsTabs = Prefs.enabled && (
+            (Prefs.d.bool(forKey: Key.tabsOnFlickLeft) && Edge.allCases.contains { Prefs.action($0) == .windows })
+            || (Prefs.d.bool(forKey: Key.seekWhenPlaying) && Edge.allCases.contains { Prefs.action($0) == .backlight }))
         if switcher.tabs.isOn != wantsTabs { switcher.tabs.isOn = wantsTabs }
         updateBlocked()
         DispatchQueue.main.async { LiveZones.views.allObjects.forEach { ($0 as? LiveZoneHost)?.configure() } }
@@ -231,6 +232,10 @@ final class EdgeController {
         case let .began(edge, along):
             activeEdge = edge
             activeDevice = device
+            if Prefs.action(edge) == .backlight, let t = MediaSeek.target(tabs: switcher.tabs) {
+                beginSeek(t)
+                return
+            }
             began(edge)
             if Prefs.action(edge).isLevel { haptic(.engage) }
             if Prefs.action(edge) == .windows { switcher.prepare() }
@@ -239,22 +244,104 @@ final class EdgeController {
                 slide(edge, delta: Prefs.d.bool(forKey: Key.edgeInvert(edge)) ? -along : along, time: 0)
             }
         case let .slide(edge, delta, time):
+            if seekTarget != nil { seekSlide(Prefs.d.bool(forKey: Key.edgeInvert(edge)) ? -delta : delta, time: time); return }
             slide(edge, delta: Prefs.d.bool(forKey: Key.edgeInvert(edge)) ? -delta : delta, time: time)
         case let .ended(edge):
             activeEdge = nil
+            if seekTarget != nil { endSeek(); return }
             ended(edge, cancelled: false)
         case let .cancelled(edge):
             activeEdge = nil
+            if seekTarget != nil { endSeek(); return }
             ended(edge, cancelled: true)
         case .tap:
             break
         case let .doubleTap(edge):
             activeDevice = device
+            if Prefs.action(edge) == .backlight, MediaSeek.target(tabs: switcher.tabs) != nil {
+                SystemActions.media(.play)
+                haptic(.action)
+                return
+            }
             doubleTap(Prefs.action(edge))
         case let .cornerDoubleTap(corner):
             activeDevice = device
             haptic(.action)
             SystemActions.perform(Prefs.cornerAction(corner), controller: self)
+        }
+    }
+
+    // MARK: Media seeking (the keyboard-light edge, while music or video is in front)
+
+    private var seekTarget: MediaTarget?
+    private var seekStart: Double = 0, seekDuration: Double = 0, seekPos: Double = 0
+    private var seekAccum: Float = 0
+    private var seekSteps = 0
+
+    private func beginSeek(_ t: MediaTarget) {
+        seekTarget = t
+        seekAccum = 0
+        seekSteps = 0
+        lastSlideTime = 0
+        if Prefs.d.bool(forKey: Key.freezeCursor) { freezeCursor() }
+        haptic(.engage)
+        if case let .scripted(bundle, _) = t {
+            guard let (pos, dur) = MediaSeek.position(bundle) else { seekTarget = .keys(name: "Player"); showSeek(); return }
+            seekStart = pos; seekPos = pos; seekDuration = dur
+        }
+        showSeek()
+    }
+
+    private func seekSlide(_ delta: Float, time: Double) {
+        guard let t = seekTarget else { return }
+        // Same feel as the level sliders: quick slides travel further.
+        var gain: Float = 1
+        if Prefs.d.bool(forKey: Key.acceleration), lastSlideTime > 0, time > lastSlideTime {
+            let speed = abs(delta) / Float(time - lastSlideTime)
+            gain = min(3, max(0.6, 0.6 + speed * 1.2))
+        }
+        lastSlideTime = time
+        seekAccum += delta * gain
+        switch t {
+        case let .scripted(bundle, _):
+            // Full width of the trackpad ≈ 2 minutes, or the whole track if shorter.
+            let span = min(seekDuration, 120)
+            let target = min(max(seekStart + Double(seekAccum) * span, 0), max(0, seekDuration - 0.5))
+            let step = 5.0
+            if Int(target / step) != Int(seekPos / step) { haptic(target <= 0 || target >= seekDuration - 1 ? .wall : .detent) }
+            seekPos = target
+            MediaSeek.setPosition(bundle, target)
+        case .keys:
+            // One press (≈5 s) per 6% of travel.
+            let want = Int((seekAccum / 0.06).rounded(.towardZero))
+            while seekSteps != want {
+                let forward = want > seekSteps
+                MediaSeek.pressArrow(forward: forward)
+                seekSteps += forward ? 1 : -1
+                haptic(.detent)
+            }
+        }
+        showSeek()
+    }
+
+    private func endSeek() {
+        unfreezeCursor()
+        seekTarget = nil
+        hud.hide(after: 1.0)
+    }
+
+    private func showSeek() {
+        guard let t = seekTarget else { return }
+        let screen = Displays.screenUnderCursor
+        switch t {
+        case let .scripted(_, name):
+            hud.show(action: .media, symbol: "play.fill", title: name,
+                     subtitle: "\(MediaSeek.clock(seekPos)) / \(MediaSeek.clock(seekDuration))",
+                     value: Float(seekDuration > 0 ? seekPos / seekDuration : 0), on: screen)
+        case let .keys(name):
+            let secs = seekSteps * 5
+            hud.show(action: .media, symbol: secs >= 0 ? "goforward" : "gobackward", title: "Seek · \(name)",
+                     subtitle: secs == 0 ? "Slide to skip" : "\(secs > 0 ? "+" : "−")\(abs(secs)) s", value: nil, on: screen)
         }
     }
 
