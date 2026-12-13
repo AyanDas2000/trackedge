@@ -805,12 +805,22 @@ final class MacCapsuleHUD: FloatingPanel {
     private let body = CapsuleBody()
     private var hideWork: DispatchWorkItem?
 
-    init() {
+    /// glass: the same capsule made of Liquid Glass (light and dark);
+    /// otherwise the Mac's solid one.
+    init(glass: Bool = false) {
         super.init(size: NSSize(width: 305, height: 65), dark: false)
         hasShadow = true
-        body.frame = NSRect(x: 0, y: 0, width: 305, height: 65)
-        body.autoresizingMask = [.width, .height]
-        contentView = body
+        body.glass = glass
+        if glass {
+            let content = self.glass(radius: 32.5)
+            body.frame = content.bounds
+            body.autoresizingMask = [.width, .height]
+            content.addSubview(body)
+        } else {
+            body.frame = NSRect(x: 0, y: 0, width: 305, height: 65)
+            body.autoresizingMask = [.width, .height]
+            contentView = body
+        }
     }
 
     func show(symbol: String, level: Double, on screen: NSScreen) {
@@ -839,17 +849,20 @@ final class MacCapsuleHUD: FloatingPanel {
 private final class CapsuleBody: NSView {
     var symbol = "sun.max.fill"
     var level: CGFloat = 0
+    var glass = false
 
     override func draw(_ dirtyRect: NSRect) {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let b = bounds
-        let capsule = NSBezierPath(roundedRect: b, xRadius: b.height / 2, yRadius: b.height / 2)
-        (dark ? NSColor(white: 0.118, alpha: 1) : NSColor(white: 0.965, alpha: 1)).setFill()
-        capsule.fill()
-        NSColor(white: dark ? 1 : 0, alpha: 0.12).setStroke()
-        let edge = NSBezierPath(roundedRect: b.insetBy(dx: 0.5, dy: 0.5), xRadius: b.height / 2 - 0.5, yRadius: b.height / 2 - 0.5)
-        edge.lineWidth = 1
-        edge.stroke()
+        if !glass {
+            let capsule = NSBezierPath(roundedRect: b, xRadius: b.height / 2, yRadius: b.height / 2)
+            (dark ? NSColor(white: 0.118, alpha: 1) : NSColor(white: 0.965, alpha: 1)).setFill()
+            capsule.fill()
+            NSColor(white: dark ? 1 : 0, alpha: 0.12).setStroke()
+            let edge = NSBezierPath(roundedRect: b.insetBy(dx: 0.5, dy: 0.5), xRadius: b.height / 2 - 0.5, yRadius: b.height / 2 - 0.5)
+            edge.lineWidth = 1
+            edge.stroke()
+        }
         let ink = dark ? NSColor.white : NSColor.black
         if let img = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 26, weight: .regular).applying(.init(paletteColors: [ink]))) {

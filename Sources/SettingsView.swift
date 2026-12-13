@@ -554,7 +554,7 @@ struct FeelPage: View {
     @AppStorage(Key.freezeCursor) var freeze = true
     @AppStorage(Key.showHUD) var hud = true
     @AppStorage(Key.hudPosition) var hudPosition = "bottom"
-    @AppStorage(Key.hudStyle) var hudStyle = "glass"
+    @AppStorage(Key.hudStyle) var hudStyle = "glassCapsule"
 
     var body: some View {
         Form {
@@ -616,7 +616,7 @@ struct FeelPage: View {
                 Toggle("Show it", isOn: $hud)
                 if hud {
                     Picker("Style", selection: $hudStyle) {
-                        Text("Glass").tag("glass"); Text("Capsule").tag("mac"); Text("TrackEdge colours").tag("trackedge")
+                        Text("Glass capsule").tag("glassCapsule"); Text("Solid capsule").tag("mac"); Text("Control Center").tag("glass"); Text("Colourful").tag("trackedge")
                     }.pickerStyle(.segmented)
                 }
                 if hud && hudStyle == "trackedge" {

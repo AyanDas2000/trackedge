@@ -752,8 +752,44 @@ final class EdgeController {
         return m
     }
 
+    private var glassCapsules: [CGDirectDisplayID: MacCapsuleHUD] = [:]
+
+    private func glassCapsule(for screen: NSScreen) -> MacCapsuleHUD {
+        let id = Displays.id(of: screen)
+        if let c = glassCapsules[id] { return c }
+        let c = MacCapsuleHUD(glass: true)
+        glassCapsules[id] = c
+        return c
+    }
+
     private func showHUD(_ a: EdgeAction) {
         guard Prefs.d.bool(forKey: Key.showHUD) else { return }
+        if Prefs.d.string(forKey: Key.hudStyle) == "glassCapsule" {
+            switch a {
+            case .volume:
+                if let v = Volume.level ?? (externalAudioDisplay != nil ? applied : nil) {
+                    let muted = Volume.isMuted
+                    glassCapsule(for: Displays.screenUnderCursor).show(symbol: muted ? "speaker.slash.fill" : Volume.route.symbol,
+                                                                       level: muted ? 0 : Double(v), on: Displays.screenUnderCursor)
+                    return
+                }
+            case .brightness:
+                let screen = hudScreen ?? Displays.screenUnderCursor
+                let main = targets.first ?? Displays.id(of: screen)
+                if CGDisplayIsBuiltin(main) != 0 || DDC.shared.isControllable(main) {
+                    for id in (targets.isEmpty ? [main] : targets) {
+                        let s = Displays.screen(for: id) ?? screen
+                        glassCapsule(for: s).show(symbol: "sun.max.fill", level: Double(applied), on: s)
+                    }
+                    return
+                }
+            case .backlight:
+                glassCapsule(for: Displays.screenUnderCursor).show(symbol: applied < 0.01 ? "light.min" : "light.max",
+                                                                   level: Double(applied), on: Displays.screenUnderCursor)
+                return
+            default: break
+            }
+        }
         if Prefs.d.string(forKey: Key.hudStyle) == "glass" {
             switch a {
             case .volume:

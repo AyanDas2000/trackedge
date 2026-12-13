@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Default pop-up is now the glass capsule: the Mac's capsule (icon and 16 segments) made of Liquid Glass, in light and dark, for sound, each display and the keyboard light. Every style can still be chosen: Glass capsule, Solid capsule, Control Center, Colourful.
+- New app icon in the Golden Gate manner: a frosted glass trackpad on a light body, one lit edge in the system blue.
 - New default pop-up: a Liquid Glass panel in the manner of Control Center's modules (title, thin slider between a small and a large icon), for sound, each display's brightness and the keyboard light, in light and dark. The capsule stays as an option.
 - Tick strength is a dial in 20% steps, one per click strength the trackpad motor has.
 - Double-tap choices are visible at a glance: segmented choices for volume and brightness, a switch for the keyboard light.

@@ -417,7 +417,7 @@ private struct PermissionCard: View {
 private struct LoginStep: View {
     @ObservedObject var login = LoginModel.shared
     @AppStorage(Key.haptics) var haptics = true
-    @AppStorage(Key.hudStyle) var hudStyle = "glass"
+    @AppStorage(Key.hudStyle) var hudStyle = "glassCapsule"
     @AppStorage(Key.tickSound) var tickSound = false
 
     var body: some View {
@@ -434,7 +434,7 @@ private struct LoginStep: View {
                 Toggle("Play a soft click with each tick", isOn: $tickSound).padding(14)
                 Divider()
                 Picker("On-screen level", selection: $hudStyle) {
-                    Text("Glass").tag("glass"); Text("Capsule").tag("mac"); Text("TrackEdge colours").tag("trackedge")
+                    Text("Glass capsule").tag("glassCapsule"); Text("Solid capsule").tag("mac"); Text("Control Center").tag("glass"); Text("Colourful").tag("trackedge")
                 }
                 .pickerStyle(.segmented)
                 .padding(14)

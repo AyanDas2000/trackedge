@@ -150,7 +150,7 @@ enum Prefs {
             Key.freezeCursor: true,
             Key.showHUD: true,
             Key.hudPosition: "bottom",
-            Key.hudStyle: "glass",
+            Key.hudStyle: "glassCapsule",
             Key.seekWhenPlaying: true,
             Key.tabsDwell: 400,
             Key.windowPreviews: true,
@@ -185,9 +185,11 @@ enum Prefs {
         d.register(defaults: defaults)
         migrateFromV1()
         // The glass pop-up replaced the capsule as the default (2026-12-13).
-        if !d.bool(forKey: "glassHUDMigrated") {
-            if d.string(forKey: Key.hudStyle) == "mac" { d.set("glass", forKey: Key.hudStyle) }
-            d.set(true, forKey: "glassHUDMigrated")
+        // The glass capsule became the default (2026-12-13); move people off
+        // the earlier defaults, keep any other choice.
+        if !d.bool(forKey: "glassCapsuleMigrated") {
+            if let v = d.string(forKey: Key.hudStyle), v == "mac" || v == "glass" { d.set("glassCapsule", forKey: Key.hudStyle) }
+            d.set(true, forKey: "glassCapsuleMigrated")
         }
     }
 
