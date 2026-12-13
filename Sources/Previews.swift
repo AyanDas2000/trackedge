@@ -74,13 +74,33 @@ enum Previews {
         let cards = [card(notes, "Notes", "Trip plan", "n"), card(safari, "Safari", "5 tabs · rest here to open", "s"),
                      card(mail, "Mail", "Inbox", "m"), card(finder, "Finder", "Downloads", "f"), card(music, "Music", "Focus mix", "u")]
         let footer = "Slide to choose · rest on an app for its tabs · lift to switch · slide off to cancel"
-        switcher.present(items: cards, selected: 1, on: screen, footer: footer)
+        // A made-up window picture for the preview area (no real screen content).
+        let fake = NSImage(size: NSSize(width: 640, height: 400), flipped: false) { r in
+            NSColor(white: 0.97, alpha: 1).setFill(); NSBezierPath(roundedRect: r, xRadius: 12, yRadius: 12).fill()
+            NSColor(white: 0.88, alpha: 1).setFill(); NSRect(x: 0, y: r.height - 44, width: r.width, height: 44).fill()
+            for (i, c) in [NSColor.systemRed, .systemYellow, .systemGreen].enumerated() {
+                c.setFill(); NSBezierPath(ovalIn: NSRect(x: 16 + CGFloat(i) * 22, y: r.height - 30, width: 14, height: 14)).fill()
+            }
+            NSColor(white: 0.8, alpha: 1).setFill()
+            for row in 0..<6 { NSBezierPath(roundedRect: NSRect(x: 40, y: r.height - 100 - CGFloat(row) * 44, width: CGFloat(520 - row * 50), height: 18), xRadius: 9, yRadius: 9).fill() }
+            return true
+        }
+        let cardsN = cards.enumerated().map { i, c -> SwitchItem in var c = c; c.windowID = CGWindowID(i + 1); return c }
+        var cardsC = cardsN; cardsC[1].expandable = 5
+        switcher.forcePreview = true
+        switcher.demoPreview = fake
+        switcher.present(items: cardsC, selected: 1, on: screen, footer: footer)
+        switcher.setRest(0.6)
+        save(panel: switcher, "\(dir)/switcher-rest.png")
+        switcher.present(items: cardsC, selected: 2, on: screen, footer: footer)
         save(panel: switcher, "\(dir)/switcher.png")
         let open = [cards[0], cards[1], t2("Pull request #42 · trackedge", "github.com"), t2("Swift Forums: event taps", "forums.swift.org"),
                     t2("Weather this week", "weather.com"), t2("Design notes", "figma.com"), t2("Docs: NSPanel", "developer.apple.com"),
                     cards[2], cards[3], cards[4]]
-        switcher.present(items: open, selected: 3, on: screen, footer: footer)
+        var openC = open; openC[1].expandable = 5; openC[0].windowID = 1; openC[1].windowID = 2
+        switcher.present(items: openC, selected: 3, on: screen, footer: footer)
         save(panel: switcher, "\(dir)/switcher-open.png")
+        switcher.forcePreview = false
 
         for step in OnboardingModel.Step.allCases {
             OnboardingModel.shared.step = step

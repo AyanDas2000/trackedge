@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Resting on an app card shows a heads-up: a ring of light fills round the card, and a small badge says how many tabs or windows will open. Rest time now 400 ms by default.
+- Optional picture of the window you're on above the strip (needs Screen Recording; pictures stay in memory). Tabs that aren't showing get a large site card.
+- Click sounds are off by default.
 - The switcher strip is app-first: one card per app, from every Space. Rest on an app (250 ms, adjustable) and its tabs or windows open right after it; leave that app either way and they fold up. Resting at the end of the pad keeps scrolling.
 - Seeking follows the screen under the pointer: the player whose window is on top there, in front or not. The TV app and QuickTime now seek exactly; IINA, VLC, Infuse, mpv and others get their own arrow keys, sent straight to them.
 - Volume, brightness (built-in screen) and keyboard light now go through the Mac's own keys in quarter steps, so macOS shows its own pop-up. TrackEdge's pop-up is only used where macOS has none (external monitors over DDC) or when "TrackEdge colours" is picked.

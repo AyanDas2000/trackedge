@@ -477,7 +477,8 @@ struct BacklightPage: View {
 
 struct WindowsPage: View {
     @AppStorage(Key.tabsOnFlickLeft) var tabs = true
-    @AppStorage(Key.tabsDwell) var dwell = 250
+    @AppStorage(Key.tabsDwell) var dwell = 400
+    @AppStorage(Key.windowPreviews) var previews = true
     @AppStorage(Key.windowSwitcherKey) var key = "off"
 
     /// Other window switchers that may already own a keyboard shortcut.
@@ -499,7 +500,16 @@ struct WindowsPage: View {
                 GestureRow(gesture: "Double-tap", result: "All windows, newest first. Scroll to choose, pause to switch.")
             }
             Section("Tabs") {
-                LabeledSlider(title: "Rest on an app this long to open its tabs", value: $dwell, range: 150...700, unit: " ms", step: 50)
+                LabeledSlider(title: "Rest on an app this long to open its tabs", value: $dwell, range: 150...800, unit: " ms", step: 50)
+                Toggle("Show a picture of the window you're on", isOn: $previews)
+                if previews && !CGPreflightScreenCaptureAccess() {
+                    HStack {
+                        Text("Needs Screen Recording. Pictures stay in memory while you slide and are never saved.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Allow…") { CGRequestScreenCaptureAccess() }
+                    }
+                }
                 Toggle("Flick left switches to the last browser tab", isOn: $tabs)
                 Text("macOS asks once per browser to let TrackEdge read the current tab. It is only asked while that browser is in front.")
                     .font(.caption).foregroundStyle(.secondary)

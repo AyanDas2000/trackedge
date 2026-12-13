@@ -24,7 +24,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp -R Resources/Clicks "$APP/Contents/Resources/"
 
 FRAMEWORKS=(-framework AppKit -framework SwiftUI -framework CoreAudio -framework AudioToolbox
-            -framework IOKit -framework ServiceManagement -framework ApplicationServices)
+            -framework IOKit -framework ServiceManagement -framework ApplicationServices -framework ScreenCaptureKit)
 
 compile() {  # arch, output
   swiftc -O -swift-version 5 -target "$1-apple-macos$MIN_MACOS" "${FRAMEWORKS[@]}" Sources/*.swift -o "$2"

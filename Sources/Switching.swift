@@ -18,6 +18,10 @@ struct SwitchItem {
     var groupLabel: String = ""
     /// A browser tab: drawn as a site tile instead of the app icon.
     var site: String? = nil
+    /// How many tabs or windows open from this app card after a rest.
+    var expandable = 0
+    /// The window shown in the preview above the strip.
+    var windowID: CGWindowID? = nil
 }
 
 // MARK: - Windows
@@ -149,7 +153,7 @@ enum Windows {
         let name = w.app.localizedName ?? "App"
         return SwitchItem(icon: w.app.icon ?? NSImage(), title: w.title.isEmpty ? name : w.title,
                           subtitle: w.minimized ? "\(name) · minimized" : name, activate: { focus(w) },
-                          group: "w\(w.id)", groupLabel: name)
+                          group: "w\(w.id)", groupLabel: name, windowID: w.id)
     }
 }
 
@@ -614,21 +618,24 @@ final class Switcher {
         }
         return order.map { pid in
             let wins = byApp[pid]!
+            let frontWindow = wins[0].id
             let app = wins[0].app
             let bundle = app.bundleIdentifier ?? ""
             let name = app.localizedName ?? "App"
             var children: [SwitchItem] = []
             let theirs = browserWindows.filter { $0.bundle == bundle && !$0.tabs.isEmpty }
             if BrowserTabs.supports(bundle) && !theirs.isEmpty {
-                for bw in theirs {
+                for (wn, bw) in theirs.enumerated() {
                     let active = min(max(bw.activeIndex - 1, 0), bw.tabs.count - 1)
                     for i in [active] + bw.tabs.indices.filter({ $0 != active }) {
                         let t = bw.tabs[i]
                         let domain = BrowserTabs.domain(t.url)
+                        // Only a tab that is showing can have a live picture: the front tab of the front window.
                         children.append(SwitchItem(icon: app.icon ?? NSImage(), title: t.title.isEmpty ? domain : t.title,
                                                    subtitle: "\(name) · \(domain)",
                                                    activate: { BrowserTabs.show(bundle: bundle, windowID: bw.windowID, index: i + 1) },
-                                                   group: "a\(pid)-tabs", groupLabel: "\(name) tabs", site: domain))
+                                                   group: "a\(pid)-tabs", groupLabel: "\(name) tabs", site: domain,
+                                                   windowID: wn == 0 && i == active ? frontWindow : nil))
                     }
                 }
             } else if wins.count > 1 {
@@ -636,9 +643,11 @@ final class Switcher {
             }
             let tabsCount = children.filter { $0.site != nil }.count
             let sub = tabsCount > 0 ? "\(tabsCount) tabs · rest here to open" : children.count > 1 ? "\(children.count) windows · rest here to open" : wins[0].title
+            let open = children.count > 1 ? children : []
             let card = SwitchItem(icon: app.icon ?? NSImage(), title: name, subtitle: sub,
-                                  activate: { Windows.item(wins[0]).activate() }, group: "a\(pid)", groupLabel: "")
-            return AppGroup(pid: pid, card: card, children: children.count > 1 ? children : [])
+                                  activate: { Windows.item(wins[0]).activate() }, group: "a\(pid)", groupLabel: "",
+                                  expandable: open.count, windowID: wins[0].id)
+            return AppGroup(pid: pid, card: card, children: open)
         }
     }
 
@@ -669,6 +678,7 @@ final class Switcher {
         lastCursorChange = now
         lastFingerMove = now
         stripShown = false
+        WindowPreview.shared.begin()
         if Prefs.d.bool(forKey: Key.allowSimulation) {
             simLog("strip begin apps \(groups.map { "\($0.card.title)(\($0.children.count))" }.joined(separator: " "))")
         }
@@ -753,9 +763,15 @@ final class Switcher {
         }
         autoCount = 0
         autoNext = 0
-        // Resting on an app card opens its tabs.
+        // Resting on an app card opens its tabs; the card's ring fills meanwhile.
         let dwell = Double(Prefs.d.integer(forKey: Key.tabsDwell)) / 1000
         let m = map[cursor]
+        if stripShown {
+            let canOpen = expanded == nil && m.child == nil && !groups[m.group].children.isEmpty
+            let rested = now - max(lastFingerMove, lastCursorChange)
+            // Shows after a short beat, so passing over a card doesn't flash it.
+            panel.setRest(canOpen && rested > 0.08 ? CGFloat(min(1, (rested - 0.08) / max(dwell - 0.08, 0.05))) : 0)
+        }
         if expanded == nil, m.child == nil, !groups[m.group].children.isEmpty,
            (cursor > 0 || now - scrubStart > 0.25),
            now - lastFingerMove >= dwell, now - lastCursorChange >= dwell {
@@ -787,6 +803,7 @@ final class Switcher {
     func cancelScrub() { clearScrub(); pill.hide(after: 0) }
 
     private func clearScrub() {
+        WindowPreview.shared.end()
         scrubTimer?.invalidate(); scrubTimer = nil
         groups = []; map = []; expanded = nil; stripShown = false
         panel.dismiss()

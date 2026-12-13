@@ -261,6 +261,10 @@ final class SwitcherCard: NSView {
     var selected = false { didSet { needsDisplay = true } }
     var site: String? { didSet { needsDisplay = true } }
     var appIcon: NSImage?
+    /// Tabs or windows that open from this card; shown as a small count.
+    var count = 0 { didSet { needsDisplay = true } }
+    /// 0...1: how far the rest that opens this card has got.
+    var rest: CGFloat = 0 { didSet { if rest != oldValue { needsDisplay = true } } }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -300,6 +304,26 @@ final class SwitcherCard: NSView {
             path.lineWidth = 2
             path.stroke()
         }
+        if rest > 0 {
+            // The heads-up: a ring of light runs round the card as the rest goes on.
+            let r = b.insetBy(dx: 1.5, dy: 1.5)
+            let ring = NSBezierPath(roundedRect: r, xRadius: 16, yRadius: 16)
+            let dash = (r.width + r.height) * 2
+            ring.setLineDash([dash * rest, dash], count: 2, phase: 0)
+            ring.lineWidth = 3.5
+            NSColor.controlAccentColor.setStroke()
+            ring.stroke()
+        }
+        if count > 1 {
+            let label = "\(count)" as NSString
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10.5, weight: .bold),
+                                                        .foregroundColor: NSColor.white]
+            let sz = label.size(withAttributes: attrs)
+            let pill = NSRect(x: b.width / 2 + 14, y: b.height - 30, width: max(18, sz.width + 10), height: 17)
+            NSColor.controlAccentColor.setFill()
+            NSBezierPath(roundedRect: pill, xRadius: 8.5, yRadius: 8.5).fill()
+            label.draw(at: NSPoint(x: pill.midX - sz.width / 2, y: pill.midY - sz.height / 2), withAttributes: attrs)
+        }
         guard let site else { return }
         let tile = NSRect(x: (b.width - 52) / 2, y: b.height - 68, width: 52, height: 52)
         let base = Self.siteColor(site)
@@ -330,6 +354,13 @@ final class SwitcherPanel: FloatingPanel {
     private let cardW: CGFloat = 112, cardH: CGFloat = 108, gap: CGFloat = 6, groupGap: CGFloat = 18, pad: CGFloat = 20
     private let width: CGFloat = 820
     private var xs: [CGFloat] = []
+    private let preview = NSImageView()
+    private let previewTile = PreviewTile()
+    private var previewH: CGFloat { WindowPreview.shared.enabled || forcePreview ? 210 : 0 }
+    /// For demo renders.
+    var forcePreview = false
+    var demoPreview: NSImage?
+    private var selectedIndex = 0
 
     init() {
         super.init(size: NSSize(width: 820, height: 268))
@@ -343,7 +374,43 @@ final class SwitcherPanel: FloatingPanel {
         subline.alignment = .center
         footer.alignment = .center
         counter.alignment = .right
-        [clip, headline, subline, footer, counter].forEach(bg.addSubview)
+        preview.imageScaling = .scaleProportionallyUpOrDown
+        preview.wantsLayer = true
+        preview.layer?.cornerRadius = 12
+        preview.layer?.masksToBounds = true
+        [clip, headline, subline, footer, counter, preview, previewTile].forEach(bg.addSubview)
+    }
+
+    /// The rest heads-up on the picked card (0 hides it).
+    func setRest(_ v: CGFloat) {
+        for (i, c) in cards.enumerated() { c.rest = i == selectedIndex ? v : 0 }
+    }
+
+    private func updatePreview() {
+        guard previewH > 0, items.indices.contains(selectedIndex) else { preview.isHidden = true; previewTile.isHidden = true; return }
+        let item = items[selectedIndex]
+        let box = NSRect(x: (width - 360) / 2, y: 262, width: 360, height: previewH - 22)
+        func showImage(_ img: NSImage) {
+            let a = img.size.width / max(img.size.height, 1)
+            var w = box.width, h = w / a
+            if h > box.height { h = box.height; w = h * a }
+            preview.frame = NSRect(x: box.midX - w / 2, y: box.midY - h / 2, width: w, height: h)
+            preview.image = img
+            preview.isHidden = false
+            previewTile.isHidden = true
+        }
+        if let demo = demoPreview, item.windowID != nil { showImage(demo); return }
+        if let id = item.windowID {
+            let index = selectedIndex
+            if let img = WindowPreview.shared.image(for: id, ready: { [weak self] img in
+                if self?.selectedIndex == index { showImage(img) }
+            }) { showImage(img); return }
+        }
+        // No live picture (a tab that isn't showing, or not ready yet): a calm card instead.
+        preview.isHidden = true
+        previewTile.frame = box.insetBy(dx: 40, dy: 10)
+        previewTile.item = item
+        previewTile.isHidden = false
     }
 
     func present(items: [SwitchItem], selected: Int, on screen: NSScreen, footer text: String) {
@@ -352,10 +419,10 @@ final class SwitcherPanel: FloatingPanel {
         groupLabels.forEach { $0.removeFromSuperview() }
         groupLines.forEach { $0.removeFromSuperview() }
         groupLabels = []; groupLines = []
-        let height: CGFloat = 268
+        let height: CGFloat = 268 + previewH
         setContentSize(NSSize(width: width, height: height))
-        headline.frame = NSRect(x: pad + 40, y: height - 46, width: width - pad * 2 - 80, height: 22)
-        subline.frame = NSRect(x: pad + 40, y: height - 66, width: width - pad * 2 - 80, height: 16)
+        headline.frame = NSRect(x: pad + 40, y: 268 - 46, width: width - pad * 2 - 80, height: 22)
+        subline.frame = NSRect(x: pad + 40, y: 268 - 66, width: width - pad * 2 - 80, height: 16)
         counter.frame = NSRect(x: width - pad - 60, y: height - 42, width: 52, height: 16)
         clip.frame = NSRect(x: 0, y: 40, width: width, height: cardH + 34)
         let fade = CAGradientLayer()
@@ -393,6 +460,7 @@ final class SwitcherPanel: FloatingPanel {
             c.icon.image = item.icon
             c.appIcon = item.icon
             c.site = item.site
+            c.count = item.expandable
             c.title.stringValue = item.title
             strip.addSubview(c)
             x += cardW + gap
@@ -410,6 +478,8 @@ final class SwitcherPanel: FloatingPanel {
     private func place(selected: Int, animated: Bool) {
         guard items.indices.contains(selected) else { return }
         let item = items[selected]
+        selectedIndex = selected
+        updatePreview()
         headline.stringValue = item.title
         subline.stringValue = item.subtitle
         counter.stringValue = "\(selected + 1)/\(items.count)"
@@ -430,6 +500,34 @@ final class SwitcherPanel: FloatingPanel {
     }
 
     func dismiss() { hide(after: 0) }
+}
+
+/// What the preview area shows when there is no live picture: the site or
+/// app, large and calm.
+final class PreviewTile: NSView {
+    var item: SwitchItem? { didSet { needsDisplay = true } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let item else { return }
+        let b = bounds
+        let card = NSBezierPath(roundedRect: b, xRadius: 14, yRadius: 14)
+        let base = item.site.map(SwitcherCard.siteColor) ?? NSColor(white: 0.3, alpha: 1)
+        NSGradient(starting: base.withAlphaComponent(0.55), ending: base.withAlphaComponent(0.25))?.draw(in: card, angle: -90)
+        let iconRect = NSRect(x: b.midX - 30, y: b.midY - 6, width: 60, height: 60)
+        if let site = item.site {
+            let letter = String(site.first ?? "•").uppercased() as NSString
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 44, weight: .bold), .foregroundColor: NSColor.white]
+            let sz = letter.size(withAttributes: attrs)
+            letter.draw(at: NSPoint(x: iconRect.midX - sz.width / 2, y: iconRect.midY - sz.height / 2), withAttributes: attrs)
+        } else {
+            item.icon.draw(in: iconRect)
+        }
+        let sub = (item.site ?? item.subtitle) as NSString
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13, weight: .medium),
+                                                    .foregroundColor: NSColor.white.withAlphaComponent(0.75)]
+        let sz = sub.size(withAttributes: attrs)
+        sub.draw(at: NSPoint(x: b.midX - min(sz.width, b.width - 20) / 2, y: b.midY - 34), withAttributes: attrs)
+    }
 }
 
 // MARK: - Edge zone preview

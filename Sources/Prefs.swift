@@ -98,6 +98,7 @@ enum Key {
     static let showHUD = "showHUD"
     static let hudPosition = "hudPosition"       // bottom | top | center (TrackEdge style)
     static let hudStyle = "hudStyle"
+    static let windowPreviews = "windowPreviews"   // picture of the picked window above the strip
     static let tabsDwell = "tabsDwell"           // ms of rest on an app card before its tabs open
     static let seekWhenPlaying = "seekWhenPlaying" // keyboard-light edge seeks while media is in front
     static let tickSound = "tickSound"           // click sounds with the haptics
@@ -151,7 +152,8 @@ enum Prefs {
             Key.hudPosition: "bottom",
             Key.hudStyle: "mac",
             Key.seekWhenPlaying: true,
-            Key.tabsDwell: 250,
+            Key.tabsDwell: 400,
+            Key.windowPreviews: true,
             Key.tickSound: false,
             Key.tickStyle: "soft",
             Key.tickVolume: 35,
