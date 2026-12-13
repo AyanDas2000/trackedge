@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Seeking scales with finger speed much more: a slow drag moves second by second, a quick swipe can cross most of a film in one go (a 2-hour film: about 15 s per half-pad slowly, about an hour quickly). Players driven by arrow keys get up to 150 presses a second.
 - Permissions in one place, in the setup guide and in Settings › Overview: Accessibility, Screen Recording and each browser or player, with live state. Each button asks macOS directly or opens the exact page in System Settings.
 - Settings in the native Golden Gate manner: plain sidebar symbols, no colour blocks, menus for edge and corner jobs and click sounds, a quiet trackpad picture.
 - `--glass-shots <dir>` captures real on-screen pictures of the glass over TrackEdge's own backdrop (TE_LOOK=light for light mode).

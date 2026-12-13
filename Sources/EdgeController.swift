@@ -385,9 +385,11 @@ final class EdgeController {
         showSeek()
     }
 
+    private var seekKeyLastTime: TimeInterval = 0
+
     private func moveSeek(widths: Float, speed: Float) {
         guard let t = seekTarget else { return }
-        let spw = MediaSeek.secondsPerWidth(speed: speed, duration: seekExact ? seekDuration : 600)
+        let spw = MediaSeek.secondsPerWidth(speed: speed, duration: seekExact ? seekDuration : 2400)
         let seconds = Double(widths) * spw
         seekTrace.widths += widths; seekTrace.maxSpw = max(seekTrace.maxSpw, spw); seekTrace.frames += 1
         if seekExact {
@@ -401,9 +403,17 @@ final class EdgeController {
             seekPos = target
             MediaSeek.set(t, target)
         } else {
-            // The player's own keys: one press per 5 s asked for.
+            // The player's own keys: one press per 5 s asked for, at most
+            // about 150 a second so the player keeps up.
             seekKeySeconds += seconds
-            let want = Int((seekKeySeconds / 5).rounded(.towardZero))
+            let now = ProcessInfo.processInfo.systemUptime
+            let budget = max(1, Int((now - seekKeyLastTime) * 150))
+            seekKeyLastTime = now
+            var want = Int((seekKeySeconds / 5).rounded(.towardZero))
+            if abs(want - seekKeyPresses) > budget {
+                want = seekKeyPresses + (want > seekKeyPresses ? budget : -budget)
+                seekKeySeconds = Double(want) * 5
+            }
             while seekKeyPresses != want {
                 let forward = want > seekKeyPresses
                 MediaSeek.pressArrow(forward: forward, pid: MediaSeek.pid(of: t))

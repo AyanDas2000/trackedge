@@ -104,10 +104,14 @@ enum MediaSeek {
     /// Seconds moved per full width of the trackpad, from the finger's speed
     /// (widths per second). Slow: about 15–45 s, for single scenes. Quick: up
     /// to half the track in one swipe.
+    /// How far one pad-width of slide moves the timeline, by finger speed
+    /// (pad widths per second). Slow: a few seconds, so a small drag moves
+    /// second by second. Quick: about the whole length, so one swipe can
+    /// cross a film. The curve stays gentle until the finger really hurries.
     static func secondsPerWidth(speed: Float, duration: Double) -> Double {
-        let slow = min(max(duration * 0.15, 10), 45)
-        let fast = max(slow * 8, duration * 0.5)
-        let f = pow(Double(min(max((speed - 0.15) / 1.6, 0), 1)), 1.3)
+        let slow = min(max(duration * 0.03, 6), 30)
+        let fast = max(duration * 1.0, slow * 20)
+        let f = pow(Double(min(max((speed - 0.12) / 1.0, 0), 1)), 1.8)
         return slow + (fast - slow) * f
     }
 
