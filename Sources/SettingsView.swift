@@ -314,7 +314,7 @@ struct StatusRow: View {
 struct EdgesPage: View {
     var body: some View {
         Form {
-            Section {} header: { PageHeader(page: .edges, text: "Choose what each edge does. Any edge can take any job.").textCase(nil).padding(.bottom, -6) }
+            Section { PageHeader(page: .edges, text: "Choose what each edge does. Any edge can take any job.").listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0)) }
             ForEach(Edge.allCases, id: \.self) { e in EdgeRow(edge: e) }
             CornerSummary()
             Section {
@@ -353,7 +353,7 @@ struct EdgeRow: View {
 struct CornersPage: View {
     var body: some View {
         Form {
-            Section {} header: { PageHeader(page: .corners, text: "Double-tap a corner of the trackpad for a quick action. A double-tap is needed so a stray tap never fires one.").textCase(nil).padding(.bottom, -6) }
+            Section { PageHeader(page: .corners, text: "Double-tap a corner of the trackpad for a quick action. A double-tap is needed so a stray tap never fires one.").listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0)) }
             Section {
                 ForEach(Corner.allCases, id: \.self) { c in CornerRow(corner: c) }
             }
@@ -398,7 +398,7 @@ struct VolumePage: View {
 
     var body: some View {
         Form {
-            Section {} header: { PageHeader(page: .volume, text: "Sound for whatever is playing now: speakers, headphones, AirPods or a monitor's speakers.").textCase(nil).padding(.bottom, -6) }
+            Section { PageHeader(page: .volume, text: "Sound for whatever is playing now: speakers, headphones, AirPods or a monitor's speakers.").listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0)) }
             Section("Double-tap") {
                 Picker("Double-tap the edge", selection: $doubleTap) {
                     Text("Off").tag("off"); Text("Mute").tag("mute"); Text("25%").tag("25"); Text("50%").tag("50"); Text("My level").tag("custom")
@@ -423,7 +423,7 @@ struct BrightnessPage: View {
 
     var body: some View {
         Form {
-            Section {} header: { PageHeader(page: .brightness, text: "Built-in screen directly; external monitors over DDC/CI, the same channel as the monitor's own buttons.").textCase(nil).padding(.bottom, -6) }
+            Section { PageHeader(page: .brightness, text: "Built-in screen directly; external monitors over DDC/CI, the same channel as the monitor's own buttons.").listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0)) }
             Section("Which screen") {
                 Picker("Change", selection: $target) {
                     Text("The screen my pointer is on").tag("pointer")
@@ -453,7 +453,7 @@ struct BacklightPage: View {
 
     var body: some View {
         Form {
-            Section {} header: { PageHeader(page: .backlight, text: "The keyboard's own light. Works without the F-keys.").textCase(nil).padding(.bottom, -6) }
+            Section { PageHeader(page: .backlight, text: "The keyboard's own light. Works without the F-keys.").listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0)) }
             Section("Music and video") {
                 Toggle("Seek through music or video when it's in front", isOn: $seek)
                 Text("Only for the app in front. Slow slides move a few seconds, quick ones jump far. Spotify and Music move to the exact second. Double-tap plays or pauses. Anywhere else this edge is the keyboard light.")
@@ -487,7 +487,7 @@ struct WindowsPage: View {
 
     var body: some View {
         Form {
-            Section {} header: { PageHeader(page: .windows, text: "Go back and forth between the two things you use most: windows, or tabs in your browser.").textCase(nil).padding(.bottom, -6) }
+            Section { PageHeader(page: .windows, text: "Go back and forth between the two things you use most: windows, or tabs in your browser.").listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0)) }
             Section("Gestures on the switching edge") {
                 GestureRow(gesture: "Flick right", result: "Back to the window you just left. Flick again to return: a one-move toggle.")
                 GestureRow(gesture: "Slide right", result: "A strip of your apps, every Space, most recent first. Lift to switch; slide off the edge to cancel.")
@@ -557,7 +557,7 @@ struct FeelPage: View {
 
     var body: some View {
         Form {
-            Section {} header: { PageHeader(page: .feel, text: "How a slide responds under your finger.").textCase(nil).padding(.bottom, -6) }
+            Section { PageHeader(page: .feel, text: "How a slide responds under your finger.").listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0)) }
             Section("Movement") {
                 VStack(alignment: .leading) {
                     HStack { Text("Speed"); Spacer(); Text("\(Int(speed * 100))%").monospacedDigit().foregroundStyle(.secondary) }
@@ -631,7 +631,7 @@ struct ZonesPage: View {
 
     var body: some View {
         Form {
-            Section {} header: { PageHeader(page: .zones, text: "Where the edges are and how deliberate a slide must be. Touch the trackpad to see your finger below.").textCase(nil).padding(.bottom, -6) }
+            Section { PageHeader(page: .zones, text: "Where the edges are and how deliberate a slide must be. Touch the trackpad to see your finger below.").listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0)) }
             Section {
                 LiveZonesView().frame(height: 250).listRowInsets(EdgeInsets())
             }
@@ -663,7 +663,7 @@ struct ClashesPage: View {
 
     var body: some View {
         Form {
-            Section {} header: { PageHeader(page: .clashes, text: "Keep TrackEdge out of the way of your typing, your other apps and macOS's own gestures. Two-, three- and four-finger gestures are never touched.").textCase(nil).padding(.bottom, -6) }
+            Section { PageHeader(page: .clashes, text: "Keep TrackEdge out of the way of your typing, your other apps and macOS's own gestures. Two-, three- and four-finger gestures are never touched.").listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0)) }
             Section("While typing") {
                 Toggle("Ignore edges right after a key press", isOn: $typing)
                 if typing { LabeledSlider(title: "For", value: $typingMs, range: 200...1500, unit: " ms", step: 50) }
