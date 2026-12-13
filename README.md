@@ -101,7 +101,7 @@ TrackEdge then lives in the menu bar. The setup guide can also start it at login
 
 ### The first launch warning
 
-TrackEdge is free and signed by its author, but not by Apple, because that needs a paid Apple developer account. So the first time you open it, macOS says it cannot check the app and offers only **Done** or **Move to Trash**. Click **Done**, then:
+TrackEdge is free and signed by its author, but not by Apple, because that needs a paid Apple developer account. So the first time you open it, macOS says it could not check the app and offers to move it to the Trash. Don't: close the message (**Done**, or **OK** on older macOS), then:
 
 - Open **System Settings › Privacy & Security**, scroll down to the message about TrackEdge, click **Open Anyway**, and confirm with your password or Touch ID.
 - On macOS 14 (Sonoma) you can instead **right-click** (or Control-click) TrackEdge in Applications and choose **Open**, then **Open** again.
