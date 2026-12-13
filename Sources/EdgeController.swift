@@ -52,6 +52,7 @@ final class EdgeController {
         }
         switcher.tick = { [weak self] in self?.haptic(.detent) }
         input.switcher = switcher
+        switcher.startBackgroundRefresh()
         input.clickDecision = { [weak self] in self?.clickDecision() ?? .pass }
         input.fingerDown = { [weak self] in
             guard let self else { return false }

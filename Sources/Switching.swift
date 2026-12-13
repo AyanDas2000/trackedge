@@ -38,10 +38,33 @@ enum Windows {
         var minimized: Bool
     }
 
-    /// Normal windows of regular apps, frontmost first; minimized windows last.
+    private typealias ConnFn = @convention(c) () -> Int32
+    private typealias SpacesFn = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+    private static let sky = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW)
+    private static let connection: Int32? = {
+        guard let sky, let f = dlsym(sky, "SLSMainConnectionID") else { return nil }
+        return unsafeBitCast(f, to: ConnFn.self)()
+    }()
+    private static let spacesForWindows: SpacesFn? = {
+        guard let sky, let f = dlsym(sky, "SLSCopySpacesForWindows") else { return nil }
+        return unsafeBitCast(f, to: SpacesFn.self)
+    }()
+
+    /// True when the window belongs to some desktop Space (on screen or not):
+    /// that tells real windows apart from an app's hidden helper windows.
+    private static func isOnASpace(_ id: CGWindowID) -> Bool {
+        guard let cid = connection, let f = spacesForWindows else { return false }
+        let spaces = f(cid, 7, [NSNumber(value: id)] as CFArray)?.takeRetainedValue() as? [NSNumber] ?? []
+        return !spaces.isEmpty
+    }
+
+    /// Normal windows of regular apps on every Space, frontmost first;
+    /// minimized windows last.
     static func ordered(includeMinimized: Bool = false) -> [Info] {
         let me = NSRunningApplication.current.processIdentifier
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        let allSpaces = connection != nil && spacesForWindows != nil
+        guard let list = CGWindowListCopyWindowInfo(allSpaces ? [.optionAll, .excludeDesktopElements]
+                                                              : [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] else { return [] }
         var apps: [pid_t: NSRunningApplication] = [:]
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
@@ -57,6 +80,8 @@ enum Windows {
                   (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.05,
                   let b = w[kCGWindowBounds as String] as? [String: CGFloat],
                   (b["Width"] ?? 0) >= 120, (b["Height"] ?? 0) >= 80 else { continue }
+            let onScreen = (w[kCGWindowIsOnscreen as String] as? Bool) ?? false
+            if allSpaces && !onScreen && !isOnASpace(id) { continue }
             seen.insert(id)
             out.append(Info(id: id, pid: pid, app: app, title: "", minimized: false))
         }
@@ -452,38 +477,55 @@ final class Switcher {
         }
     }
 
-    /// Windows in recent order, with each browser window opened out into its
-    /// tabs: the tab in front first, then the others. The current window's
-    /// other tabs go last, so item 1 is always the window you were in before.
+    /// Apps first, most recently used first, on every Space. Each app is one
+    /// group: its windows, with a browser's windows opened out into all their
+    /// tabs. The window you're in comes first and the rest of its app goes
+    /// last, so item 1 is always the app you were in before.
     func unified(_ windows: [Windows.Info]) -> [SwitchItem] {
-        var browserWindows = tabs.cachedWindows
+        let browserWindows = tabs.cachedWindows
+        var byApp: [pid_t: [Windows.Info]] = [:]
+        var firstSeen: [pid_t] = []
+        for w in windows {
+            if byApp[w.pid] == nil { firstSeen.append(w.pid) }
+            byApp[w.pid, default: []].append(w)
+        }
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        var order: [pid_t] = []
+        for pid in ([front].compactMap { $0 } + recent.order + firstSeen) where byApp[pid] != nil && !order.contains(pid) {
+            order.append(pid)
+        }
+
         var out: [SwitchItem] = []
         var tail: [SwitchItem] = []
-        for (n, w) in windows.enumerated() {
-            let bundle = w.app.bundleIdentifier ?? ""
-            guard BrowserTabs.supports(bundle),
-                  let bi = matchBrowserWindow(w, bundle: bundle, in: browserWindows) else {
-                out.append(Windows.item(w)); continue
-            }
-            let bw = browserWindows.remove(at: bi)
-            let name = w.app.localizedName ?? "Browser"
-            let group = "w\(w.id)"
-            func tabItem(_ i: Int) -> SwitchItem {
-                let t = bw.tabs[i]
-                let domain = BrowserTabs.domain(t.url)
-                return SwitchItem(icon: w.app.icon ?? NSImage(), title: t.title.isEmpty ? domain : t.title,
-                                  subtitle: "\(name) · \(domain)",
-                                  activate: { BrowserTabs.show(bundle: bundle, windowID: bw.windowID, index: i + 1) },
-                                  group: group, groupLabel: name, site: domain)
-            }
-            let active = min(max(bw.activeIndex - 1, 0), max(bw.tabs.count - 1, 0))
-            guard !bw.tabs.isEmpty else { out.append(Windows.item(w)); continue }
-            out.append(tabItem(active))
-            let others = bw.tabs.indices.filter { $0 != active }.map(tabItem)
-            if n == 0 {
-                tail = others.map { var t = $0; t.group = group + "-more"; return t }
+        for (n, pid) in order.enumerated() {
+            let wins = byApp[pid]!
+            let app = wins[0].app
+            let bundle = app.bundleIdentifier ?? ""
+            let name = app.localizedName ?? "App"
+            var items: [SwitchItem] = []
+            let theirs = browserWindows.filter { $0.bundle == bundle && !$0.tabs.isEmpty }
+            if BrowserTabs.supports(bundle) && !theirs.isEmpty {
+                // Every window the browser has, on any Space, front window first.
+                for bw in theirs {
+                    let active = min(max(bw.activeIndex - 1, 0), bw.tabs.count - 1)
+                    for i in [active] + bw.tabs.indices.filter({ $0 != active }) {
+                        let t = bw.tabs[i]
+                        let domain = BrowserTabs.domain(t.url)
+                        items.append(SwitchItem(icon: app.icon ?? NSImage(), title: t.title.isEmpty ? domain : t.title,
+                                                subtitle: "\(name) · \(domain)",
+                                                activate: { BrowserTabs.show(bundle: bundle, windowID: bw.windowID, index: i + 1) },
+                                                group: "a\(pid)", groupLabel: name, site: domain))
+                    }
+                }
             } else {
-                out += others
+                items = wins.map(Windows.item).map { var it = $0; it.group = "a\(pid)"; return it }
+            }
+            guard !items.isEmpty else { continue }
+            if n == 0 {
+                out.append(items[0])
+                tail = items.dropFirst().map { var t = $0; t.group += "-more"; return t }
+            } else {
+                out += items
             }
         }
         return out + tail
@@ -507,6 +549,22 @@ final class Switcher {
     /// The finger is on the switching edge: fetch tab lists now, so they're
     /// ready by the time the slide becomes a scrub.
     func prepare() { tabs.refreshAll() }
+
+    private var refreshWork: DispatchWorkItem?
+
+    /// Keeps tab lists fresh in the background: after each app switch, so the
+    /// strip usually has them before the finger even lands.
+    func startBackgroundRefresh() {
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            guard let self, self.tabs.isOn else { return }
+            self.refreshWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in self?.tabs.refreshAll() }
+            self.refreshWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+        }
+    }
 
     func beginScrub(_ mode: Mode) {
         scrubMode = mode
