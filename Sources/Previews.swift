@@ -95,8 +95,12 @@ enum Previews {
         save(panel: switcher.windowsPanel, "\(dir)/switcher-open-windows.png")
         switcher.forcePreview = false
 
+        OnboardingModel.persistStep = false
         for step in OnboardingModel.Step.allCases {
             OnboardingModel.shared.step = step
+            if ProcessInfo.processInfo.environment["TE_PERMS_OFF"] != nil {
+                OnboardingModel.shared.axTrusted = false; OnboardingModel.shared.screenRecording = false
+            }
             let host = NSHostingView(rootView: OnboardingView {})
             let window = NSWindow(contentRect: NSRect(x: -4000, y: 0, width: 620, height: 600),
                                   styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)

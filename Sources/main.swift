@@ -57,8 +57,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         LoginModel.shared.refreshLocation()
         if firstRun {
             Prefs.d.set(true, forKey: Key.didFirstRun)
+            Prefs.d.set(false, forKey: Key.setupDone)
             if OnboardingModel.inApplications { LoginModel.shared.set(true) }   // lives in the menu bar from now on
             openOnboarding()
+        } else if Prefs.d.object(forKey: Key.setupDone) as? Bool == false {
+            // Quit part-way (macOS's "Quit & Reopen" after a permission): carry on where it was.
+            openGuide(resume: true)
         }
     }
 
@@ -154,7 +158,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
-    @objc func openOnboarding() {
+    @objc func openOnboarding() { openGuide(resume: false) }
+
+    func openGuide(resume: Bool) {
         if onboardingWindow == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 560),
                              styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -167,7 +173,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             w.center()
             onboardingWindow = w
         }
-        OnboardingModel.shared.step = OnboardingModel.shared.steps.first ?? .welcome
+        let model = OnboardingModel.shared
+        let saved = OnboardingModel.Step(rawValue: Prefs.d.integer(forKey: Key.setupStep))
+        model.forward = true
+        model.step = resume ? (saved.flatMap { model.steps.contains($0) ? $0 : nil } ?? model.steps.first ?? .welcome)
+                            : (model.steps.first ?? .welcome)
         rememberFrontApp()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
@@ -197,6 +207,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if sender === onboardingWindow { Prefs.d.set(true, forKey: Key.setupDone) }   // closed by hand: don't reopen it
+        return true
+    }
+
     func windowWillClose(_ notification: Notification) {
         let closing = notification.object as? NSWindow
         let stillOpen = [settingsWindow, onboardingWindow].contains { $0 != nil && $0 !== closing && $0!.isVisible }
@@ -214,7 +229,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func windowDidChangeOcclusionState(_ notification: Notification) { LiveZones.refresh() }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        openSettings()
+        // Opening the app again while the Setup Guide is up just brings the guide forward.
+        if let guide = onboardingWindow, guide.isVisible {
+            NSApp.activate(); guide.makeKeyAndOrderFront(nil)
+        } else {
+            openSettings()
+        }
         return true
     }
 }

@@ -11,7 +11,9 @@ final class OnboardingModel: ObservableObject {
 
     enum Step: Int, CaseIterable { case welcome, location, permissions, login, tryIt }
 
-    @Published var step: Step = .welcome
+    @Published var step: Step = .welcome { didSet { if Self.persistStep { Prefs.d.set(step.rawValue, forKey: Key.setupStep) } } }
+    /// Off while pictures are rendered, so they don't touch the real setup state.
+    static var persistStep = true
     /// Which way the last page turn went, so going back slides the other way.
     @Published var forward = true
     @Published var axTrusted = AXIsProcessTrusted()
@@ -180,6 +182,7 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ScrollView {
             Group {
                 switch model.step {
                 case .welcome: WelcomeStep()
@@ -189,12 +192,15 @@ struct OnboardingView: View {
                 case .tryIt: TryStep()
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .frame(maxWidth: .infinity, alignment: .top)
             .padding(.horizontal, 44)
             .padding(.top, 36)
+            .padding(.bottom, 16)
             .transition(.asymmetric(insertion: .move(edge: model.forward ? .trailing : .leading).combined(with: .opacity),
                                     removal: .move(edge: model.forward ? .leading : .trailing).combined(with: .opacity)))
             .id(model.step)
+            }
+            .scrollBounceBehavior(.basedOnSize)
 
             Divider()
             HStack {
@@ -210,7 +216,7 @@ struct OnboardingView: View {
                     Button("Back") { model.back() }.controlSize(.large)
                 }
                 if model.step == model.steps.last {
-                    Button("Done") { close() }.keyboardShortcut(.defaultAction).controlSize(.large)
+                    Button("Done") { Prefs.d.set(true, forKey: Key.setupDone); close() }.keyboardShortcut(.defaultAction).controlSize(.large)
                 } else {
                     Button(model.step == .welcome ? "Set up" : "Continue") { model.next() }
                         .keyboardShortcut(.defaultAction).controlSize(.large)
@@ -303,11 +309,13 @@ struct PermissionRows: View {
                       detail: "Needed. Switching windows, the typing guard, keeping the pointer still.",
                       button: "Allow…", action: model.askAccessibility,
                       open: { OnboardingModel.openPane("Privacy_Accessibility") })
+        if !model.axTrusted { AddToListHelp(list: "Accessibility") }
         PermissionRow(state: model.screenRecording ? .on : .off, symbol: "rectangle.dashed.badge.record",
                       title: "Screen Recording (optional)",
                       detail: "Live pictures of your windows in the switcher. They stay in memory and are never saved.",
                       button: "Allow…", action: model.askScreenRecording,
                       open: { OnboardingModel.openPane("Privacy_ScreenCapture") })
+        if !model.screenRecording { AddToListHelp(list: "Screen & System Audio Recording") }
         let targets = model.automationTargets
         if !targets.isEmpty {
             PermissionRow(state: targets.allSatisfy { model.automation[$0.id] == .allowed } ? .on : .partial,
@@ -316,6 +324,22 @@ struct PermissionRows: View {
                           button: nil, action: {}, open: { OnboardingModel.openPane("Privacy_Automation") })
             FlowChips(targets: targets)
         }
+    }
+}
+
+/// What to do when TrackEdge is missing from a list in System Settings:
+/// macOS only adds it by itself the first time it asks.
+private struct AddToListHelp: View {
+    let list: String
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Not in the list? Click **+** under it, pick **TrackEdge**, turn it on.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
+                .buttonStyle(.link).font(.caption)
+                .help("Drag TrackEdge from Finder into the \(list) list, or use + to pick it.")
+        }
+        .padding(.leading, 40)
     }
 }
 
@@ -384,10 +408,8 @@ private struct PermissionsStep: View {
             VStack(alignment: .leading, spacing: 14) { PermissionRows() }
                 .padding(16)
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.05)))
-            if !model.axTrusted {
-                Text("Already on in that list but still not allowed? An older copy holds it. Select TrackEdge, remove it with −, then add it again with +.")
-                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
-            }
+            Text("If macOS asks to Quit & Reopen, say yes: this guide picks up where you left off.")
+                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
             if let e = model.moveError { Text(e).font(.caption).foregroundStyle(.secondary) }
             Spacer(minLength: 0)
         }

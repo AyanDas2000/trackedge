@@ -126,6 +126,9 @@ enum Key {
     static let activationKey = "activationKey"             // none | fn | leftOption | rightOption | control
     static let toggleHotkey = "toggleHotkey"               // ⌃⌥⌘T
     static let didFirstRun = "didFirstRun"
+    /// Setup Guide finished (Done or closed by hand); until then it reopens where it was.
+    static let setupDone = "setupDone"
+    static let setupStep = "setupStep"
     static let allowSimulation = "allowSimulation"         // hidden, for end-to-end tests
 }
 

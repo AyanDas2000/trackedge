@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.3
+
+- Opening TrackEdge while the Setup Guide is up brings the guide forward instead of also opening Settings.
+- The permissions page says what to do when TrackEdge isn't in a System Settings list: click +, pick TrackEdge, turn it on, with a Show in Finder link to drag it in.
+- After macOS's "Quit & Reopen", the Setup Guide comes back on the page you were on. It is finished only when you press Done or close it.
+- Setup Guide pages scroll when they're long, so the buttons never move off screen.
+
 ## 2.1.2
 
 - Settings has a sidebar button again: hide or show the list of pages from the top of the window.
