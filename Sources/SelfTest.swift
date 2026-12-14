@@ -172,6 +172,18 @@ enum Probe {
         let mt = MultitouchManager { _, _, _ in }
         mt.start()
         for d in mt.devices { print("  trackpad id \(d.id) built-in: \(d.builtIn)") }
+        // Haptics: the strength the Settings dial holds, and whether the
+        // trackpad's own motor takes it (the fallback can't set a strength).
+        Prefs.registerDefaults()   // read settings the way the running app does
+        let base = Int32(max(1, min(6, Prefs.d.integer(forKey: Key.hapticStrength))))
+        print("Haptic ticks:", Prefs.d.bool(forKey: Key.haptics) ? "on" : "off",
+              "strength \(base) (\(base * 20)%), end click \(min(6, base + 1))")
+        if args.contains("--feel") {
+            for s in [base, min(6, base + 1)] {
+                print("  motor click at \(s):", mt.tick(deviceKey: nil, strength: s) ? "ok" : "FAILED (would fall back to a fixed-strength click)")
+                Thread.sleep(forTimeInterval: 0.6)
+            }
+        }
         mt.stop()
 
         let vol = Volume.level
