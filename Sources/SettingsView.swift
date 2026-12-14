@@ -10,6 +10,7 @@ import SwiftUI
 final class SettingsNav: ObservableObject {
     static let shared = SettingsNav()
     @Published var page: Page? = .overview
+    @Published var columns = NavigationSplitViewVisibility.all
 }
 
 enum Page: String, CaseIterable, Identifiable {
@@ -148,9 +149,8 @@ struct Tile: View {
 
 struct SettingsView: View {
     @ObservedObject var nav = SettingsNav.shared
-
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $nav.columns) {
             List(selection: $nav.page) {
                 ForEach(Array(Page.groups.enumerated()), id: \.offset) { _, group in
                     Section {
@@ -179,7 +179,17 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle((nav.page ?? .overview).title)
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button {
+                        withAnimation(.snappy) { nav.columns = nav.columns == .detailOnly ? .all : .detailOnly }
+                    } label: { Image(systemName: "sidebar.left") }
+                    .help(nav.columns == .detailOnly ? "Show the sidebar" : "Hide the sidebar")
+                }
+            }
         }
+        .toolbar(removing: .sidebarToggle)
+        .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 760, minHeight: 560)
     }
 }

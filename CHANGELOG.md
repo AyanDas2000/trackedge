@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.2
+
+- Settings has a sidebar button again: hide or show the list of pages from the top of the window.
+
 ## 2.1.1
 
 - Reinstalling starts fresh: when the app is put back after being removed, its old settings are cleared and the Setup Guide opens. Updating to a newer version keeps your settings.

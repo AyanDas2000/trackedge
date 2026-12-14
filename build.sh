@@ -13,8 +13,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION=2.1.1
-BUILD_NUMBER=5
+VERSION=2.1.2
+BUILD_NUMBER=6
 MIN_MACOS=14.0
 MODE="${1:-}"
 

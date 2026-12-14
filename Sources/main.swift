@@ -176,7 +176,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     @objc func openSettings() {
         if settingsWindow == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+            let host = NSHostingController(rootView: SettingsView())
+            host.sceneBridgingOptions = [.toolbars, .title]   // lets the sidebar show its hide/show button
+            let w = NSWindow(contentViewController: host)
+            w.toolbar = NSToolbar(identifier: "TrackEdgeSettings")
             w.title = "TrackEdge"
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             w.toolbarStyle = .unified

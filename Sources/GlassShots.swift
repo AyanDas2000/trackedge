@@ -52,7 +52,10 @@ enum GlassShots {
         var steps: [(Double, () -> Void)] = []
         if !popupsOnly {
         // Settings, a few pages.
-        let settings = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+        let host = NSHostingController(rootView: SettingsView())
+        host.sceneBridgingOptions = [.toolbars, .title]
+        let settings = NSWindow(contentViewController: host)
+        settings.toolbar = NSToolbar(identifier: "TrackEdgeSettings")
         settings.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         settings.toolbarStyle = .unified
         settings.title = "TrackEdge"
