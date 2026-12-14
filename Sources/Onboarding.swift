@@ -458,7 +458,14 @@ private struct LoginStep: View {
                 Divider()
                 HStack { Text("Tick on the trackpad as levels change"); Spacer(); Toggle("", isOn: $haptics).labelsHidden() }.padding(14)
                 Divider()
-                HStack { Text("Play a soft click with each tick"); Spacer(); Toggle("", isOn: $tickSound).labelsHidden() }.padding(14)
+                HStack { Text("Play a click sound with each tick"); Spacer(); Toggle("", isOn: $tickSound).labelsHidden() }.padding(14)
+                if tickSound {
+                    VStack(alignment: .leading, spacing: 6) {
+                        SoundChooser()
+                        Text("Settings › Feel has the click volume and more.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 14).padding(.bottom, 14)
+                }
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {

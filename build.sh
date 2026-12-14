@@ -13,8 +13,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION=2.1.3
-BUILD_NUMBER=7
+VERSION=2.1.4
+BUILD_NUMBER=8
 MIN_MACOS=14.0
 MODE="${1:-}"
 
@@ -24,6 +24,9 @@ MODE="${1:-}"
 if [ -d build ] && [ ! -L build ]; then rm -rf build.noindex; mv build build.noindex; fi
 mkdir -p build.noindex
 [ -L build ] || ln -s build.noindex build
+# Pop-up menus show only the chosen item on recent macOS (Ayan saw "empty
+# drop-downs" twice). Choices are tiles or segments; refuse menus outright.
+python3 tools/check_pickers.py || exit 1
 APP=build/TrackEdge.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

@@ -1,5 +1,6 @@
 import ServiceManagement
 import AppKit
+import Darwin
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
@@ -169,7 +170,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             w.isMovableByWindowBackground = true
             w.isReleasedWhenClosed = false
             w.delegate = self
-            w.contentViewController = NSHostingController(rootView: OnboardingView { [weak w] in w?.close() })
+            w.contentViewController = NSHostingController(rootView: OnboardingView { [weak self, weak w] in
+                w?.close()
+                self?.openSettings()   // the guide hands over to the app itself
+            })
             w.center()
             onboardingWindow = w
         }
@@ -208,7 +212,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if sender === onboardingWindow { Prefs.d.set(true, forKey: Key.setupDone) }   // closed by hand: don't reopen it
+        if sender === onboardingWindow {   // closed by hand: finished, and the app itself takes over
+            Prefs.d.set(true, forKey: Key.setupDone)
+            DispatchQueue.main.async { self.openSettings() }
+        }
         return true
     }
 
@@ -227,6 +234,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func windowDidChangeOcclusionState(_ notification: Notification) { LiveZones.refresh() }
+
+    /// macOS's "Quit & Reopen" (after Screen Recording or Accessibility is
+    /// turned on) quits TrackEdge but doesn't always start it again. When the
+    /// quit comes from System Settings or the permission system, start again
+    /// ourselves. A quit from the menu, the Dock or a logout is left alone.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if let event = NSAppleEventManager.shared().currentAppleEvent,
+           let pidDesc = event.attributeDescriptor(forKeyword: keySenderPIDAttr) {
+            let pid = pid_t(pidDesc.int32Value)
+            var buf = [CChar](repeating: 0, count: 4096)
+            let path = proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 ? String(cString: buf) : ""
+            let fromPermissions = ["System Settings", "systempreferences", "tccd", "UserNotificationCenter", "universalAccessAuthWarn", "TCC"]
+                .contains { path.contains($0) }
+            appLog("quit requested by \((path as NSString).lastPathComponent)\(fromPermissions ? ", reopening" : "")")
+            if fromPermissions, pid != ProcessInfo.processInfo.processIdentifier {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/bin/sh")
+                p.arguments = ["-c", "sleep 1.5; /usr/bin/open \"\(Bundle.main.bundlePath)\""]
+                try? p.run()
+            }
+        }
+        return .terminateNow
+    }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         // Opening the app again while the Setup Guide is up just brings the guide forward.

@@ -11,6 +11,12 @@ final class SettingsNav: ObservableObject {
     static let shared = SettingsNav()
     @Published var page: Page? = .overview
     @Published var columns = NavigationSplitViewVisibility.all
+    /// macOS's own sidebar toggle: it slides, like Finder and Mail.
+    static func toggleSidebar() {
+        if !NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil) {
+            withAnimation(.smooth(duration: 0.3)) { shared.columns = shared.columns == .detailOnly ? .all : .detailOnly }
+        }
+    }
 }
 
 enum Page: String, CaseIterable, Identifiable {
@@ -182,8 +188,9 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .navigation) {
                     Button {
-                        withAnimation(.snappy) { nav.columns = nav.columns == .detailOnly ? .all : .detailOnly }
+                        SettingsNav.toggleSidebar()
                     } label: { Image(systemName: "sidebar.left") }
+                    .keyboardShortcut("s", modifiers: [.command, .control])
                     .help(nav.columns == .detailOnly ? "Show the sidebar" : "Hide the sidebar")
                 }
             }
@@ -349,12 +356,8 @@ struct EdgeRow: View {
 
     var body: some View {
         Section("\(edge.rawValue.capitalized) edge") {
-            Picker("Does", selection: $action) {
-                ForEach(EdgeAction.allCases, id: \.rawValue) { a in
-                    Label(a == .none ? "Nothing" : a.label, systemImage: a == .none ? "nosign" : a.symbol).tag(a.rawValue)
-                }
-            }
-            .pickerStyle(.menu)
+            ChoiceGrid(options: EdgeAction.allCases.map { ($0.rawValue, $0 == .none ? "Nothing" : $0.label, $0 == .none ? "nosign" : $0.symbol) },
+                       selection: $action, minWidth: 165)
             Toggle(edge.isVertical ? "Reverse direction (slide down to raise)" : "Reverse direction (slide left to raise)", isOn: $invert)
         }
     }
@@ -391,12 +394,11 @@ struct CornerRow: View {
     }
 
     var body: some View {
-        Picker(title, selection: $action) {
-            ForEach(CornerAction.allCases, id: \.rawValue) { a in
-                Label(a.label, systemImage: a.symbol).tag(a.rawValue)
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            ChoiceGrid(options: CornerAction.allCases.map { ($0.rawValue, $0.label, $0.symbol) }, selection: $action, minWidth: 150)
         }
-        .pickerStyle(.menu)
+        .padding(.vertical, 4)
     }
 }
 
@@ -526,6 +528,7 @@ struct WindowsPage: View {
                 Picker("Windows-style switcher", selection: $key) {
                     Text("Off").tag("off"); Text("⌥ Option + Tab").tag("optionTab")
                 }
+                .pickerStyle(.segmented)
                 Text("Hold ⌥, tap Tab to move through every window (⇧ goes back), release to switch. A quick ⌥Tab jumps to the last window.")
                     .font(.caption).foregroundStyle(.secondary)
                 if let other = otherSwitcher {
@@ -606,19 +609,7 @@ struct FeelPage: View {
             Section("Sound") {
                 Toggle("Click sounds with each tick", isOn: $tickSound)
                 if tickSound {
-                    HStack {
-                        Picker("Sound", selection: $tickStyle) {
-                            Section("Recorded") {
-                                ForEach(TickStyle.allCases.filter { $0.file != nil }, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
-                            }
-                            Section("Made by TrackEdge") {
-                                ForEach(TickStyle.allCases.filter { $0.file == nil }, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .onChange(of: tickStyle) { _ in HapticTester.play() }
-                        Button("Try") { HapticTester.play() }
-                    }
+                    SoundChooser()
                     LabeledSlider(title: "Click volume", value: $tickVolume, range: 5...100, step: 5)
                     Text("Picking one plays it. Each is a single short click, kept quiet and free of deep bass so it's gentle on the speakers, and mixed under the Mac's volume. They go with the haptic ticks: a light one when an edge takes over, one every 10%, a deeper one at either end.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -706,9 +697,12 @@ struct ClashesPage: View {
                 if typing { LabeledSlider(title: "For", value: $typingMs, range: 200...1500, unit: " ms", step: 50) }
             }
             Section("Only on purpose") {
-                Picker("Gestures start only while I hold", selection: $activationKey) {
-                    Text("Nothing (always on)").tag("none"); Text("fn").tag("fn"); Text("Left ⌥ Option").tag("leftOption")
-                    Text("Right ⌥ Option").tag("rightOption"); Text("⌃ Control").tag("control")
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Gestures start only while I hold")
+                    ChoiceGrid(options: [("none", "Nothing (always on)", "hand.raised.slash"), ("fn", "fn", "globe"),
+                                         ("leftOption", "Left ⌥ Option", "option"), ("rightOption", "Right ⌥ Option", "option"),
+                                         ("control", "⌃ Control", "control")],
+                               selection: $activationKey, minWidth: 150)
                 }
                 if activationKey == "fn" {
                     Label("Dictation apps such as Wispr Flow often use fn, so holding it may start them too.", systemImage: "exclamationmark.triangle.fill")
@@ -804,6 +798,23 @@ enum HapticTester {
         guard let c = (NSApp.delegate as? AppDelegate)?.edgeController else { return }
         let seq: [(Double, EdgeController.HapticKind)] = [(0, .engage), (0.25, .detent), (0.4, .detent), (0.55, .detent), (0.8, .wall)]
         for (t, k) in seq { DispatchQueue.main.asyncAfter(deadline: .now() + t) { c.haptic(k) } }
+    }
+}
+
+/// Every click sound as a tile; picking one plays it with the haptic.
+struct SoundChooser: View {
+    @AppStorage(Key.tickStyle) var tickStyle = "soft"
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Recorded").font(.caption).foregroundStyle(.secondary)
+            ChoiceGrid(options: TickStyle.allCases.filter { $0.file != nil }.map { ($0.rawValue, $0.label, $0.symbol) },
+                       selection: $tickStyle, minWidth: 130)
+            Text("Made by TrackEdge").font(.caption).foregroundStyle(.secondary)
+            ChoiceGrid(options: TickStyle.allCases.filter { $0.file == nil }.map { ($0.rawValue, $0.label, $0.symbol) },
+                       selection: $tickStyle, minWidth: 130)
+            Button("Play it again") { HapticTester.play() }.controlSize(.small)
+        }
+        .onChange(of: tickStyle) { _, _ in HapticTester.play() }
     }
 }
 

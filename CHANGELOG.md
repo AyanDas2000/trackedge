@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.4
+
+- Every click sound is back: all 14 show as tiles in Settings › Feel, and picking one plays it. The Setup Guide now lets you choose one too.
+- Choices that had turned into pop-up menus (what each edge does, the corners, the sound, the hold-to-start key) are tiles again; on recent macOS those menus could show only the chosen item. The build now refuses pop-up menus so they can't come back.
+- After macOS's Quit & Reopen, TrackEdge starts again by itself.
+- Finishing or closing the Setup Guide opens Settings.
+- The sidebar button slides the sidebar the way Finder does; ⌃⌘S works too.
+
 ## 2.1.3
 
 - Opening TrackEdge while the Setup Guide is up brings the guide forward instead of also opening Settings.

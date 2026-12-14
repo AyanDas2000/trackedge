@@ -67,6 +67,13 @@ enum GlassShots {
             steps.append((0.2, { SettingsNav.shared.page = page; settings.orderFrontRegardless(); settings.makeKey() }))
             steps.append((1.0, { capture(settings.frame.insetBy(dx: -24, dy: -24), "settings-\(page.rawValue)") }))
         }
+        if env["TE_ONLY_SIDEBAR"] != nil {
+            steps.append((0.3, { SettingsNav.shared.page = .overview; settings.orderFrontRegardless(); settings.makeKey() }))
+            steps.append((0.6, { SettingsNav.toggleSidebar() }))
+            for i in 1...6 { steps.append((0.15, { capture(settings.frame.insetBy(dx: -40, dy: -40), "sb-hide-\(i)") })) }
+            steps.append((0.6, { SettingsNav.toggleSidebar() }))
+            for i in 1...6 { steps.append((0.15, { capture(settings.frame.insetBy(dx: -40, dy: -40), "sb-show-\(i)") })) }
+        }
         steps.append((0.1, { settings.orderOut(nil) }))
 
         // The switcher with Safari opened.
