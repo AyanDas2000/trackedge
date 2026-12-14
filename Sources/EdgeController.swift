@@ -33,6 +33,15 @@ final class EdgeController {
     private var blocked = false
 
     // Slide state (main thread).
+    /// Read once when a volume slide starts: each read is a round trip to
+    /// the audio service, which is slow while sound is playing.
+    private var slideAudio = (muted: false, route: AudioRoute.speakers, ddc: CGDirectDisplayID?.none)
+    /// Volume writes go to their own queue, latest value wins: one write can
+    /// take several milliseconds (longer over Bluetooth), and the finger
+    /// must never wait for it.
+    private let volumeQueue = DispatchQueue(label: "dev.ayandas.trackedge.volume", qos: .userInteractive)
+    private let volumeLock = NSLock()
+    private var pendingVolume: Float?
     private var level: Float = 0
     private var applied: Float = 0
     private var targets: [CGDirectDisplayID] = []
@@ -173,6 +182,7 @@ final class EdgeController {
         c.tapEdges = Set(Edge.allCases.filter { usable(Prefs.action($0)) && hasDoubleTap(Prefs.action($0)) })
         c.corners = Set(Corner.allCases.filter { Prefs.cornerAction($0) != .none })
         c.canActivate = { [weak self] in self?.mayActivate() ?? false }
+        c.canStart = { [weak self] in !(self?.typingNow() ?? false) }
         lock.withLock {
             config = c
             for r in recognizers.values { r.config = c; r.reset() }
@@ -190,6 +200,13 @@ final class EdgeController {
     private func typedRecently() -> Bool {
         guard Prefs.d.bool(forKey: Key.typingGuard) else { return false }
         let ms = max(1.5, Double(Prefs.d.integer(forKey: Key.typingGuardMs)) / 1000)
+        return ProcessInfo.processInfo.systemUptime - input.lastKeyUptime < ms
+    }
+
+    /// A key was pressed within the typing guard's time (taps' longer wait aside).
+    private func typingNow() -> Bool {
+        guard Prefs.d.bool(forKey: Key.typingGuard) else { return false }
+        let ms = Double(Prefs.d.integer(forKey: Key.typingGuardMs)) / 1000
         return ProcessInfo.processInfo.systemUptime - input.lastKeyUptime < ms
     }
 
@@ -512,7 +529,12 @@ final class EdgeController {
         if a.isLevel, Prefs.d.bool(forKey: Key.freezeCursor) { freezeCursor() }
         switch a {
         case .volume:
-            level = Volume.isMuted ? 0 : (Volume.level ?? externalVolumeLevel() ?? 0)
+            volumeQueue.sync {}   // let any earlier write land first
+            let muted = Volume.isMuted
+            slideAudio = (muted, Volume.route, externalAudioDisplay)
+            let sys = Volume.level
+            level = muted ? 0 : (sys ?? externalVolumeLevel() ?? 0)
+            sliding = sys != nil || slideAudio.ddc != nil
         case .brightness:
             let screen = Displays.screenUnderCursor
             hudScreen = screen
@@ -618,7 +640,9 @@ final class EdgeController {
             }
         } else {
             switch a {
-            case .volume: setVolume(value)
+            case .volume:
+                if let d = slideAudio.ddc { _ = DDC.shared.set(d, .volume, value) } else { queueVolume(value) }
+                if value > 0 { slideAudio.muted = false }
             case .brightness: for t in targets { _ = Displays.setBrightness(t, value) }
             case .backlight: KeyboardBacklight.set(value)
             default: break
@@ -632,6 +656,7 @@ final class EdgeController {
     }
 
     private func ended(_ edge: Edge, cancelled: Bool) {
+        sliding = false
         unfreezeCursor()
         let a = Prefs.action(edge)
         if scrubbing {
@@ -744,7 +769,25 @@ final class EdgeController {
     }
 
     private func setVolume(_ v: Float) {
+        volumeQueue.sync {}   // after any queued slide writes
         if !Volume.set(v), let d = externalAudioDisplay { _ = DDC.shared.set(d, .volume, v) }
+    }
+
+    /// During a slide: hand the level to the volume queue and return at once.
+    private func queueVolume(_ v: Float) {
+        volumeLock.lock()
+        let idle = pendingVolume == nil
+        pendingVolume = v
+        volumeLock.unlock()
+        guard idle else { return }   // a write is already scheduled; it will take this value
+        volumeQueue.async { [weak self] in
+            guard let self else { return }
+            self.volumeLock.lock()
+            let target = self.pendingVolume
+            self.pendingVolume = nil
+            self.volumeLock.unlock()
+            if let target { _ = Volume.set(target) }
+        }
     }
 
     // MARK: Feedback
@@ -780,15 +823,23 @@ final class EdgeController {
         return c
     }
 
+    /// Level, mute and output for the volume pop-up. Mid-slide these come
+    /// from what we just set; otherwise they are read from the system.
+    private var sliding = false
+    private func volumeForHUD() -> (Float, Bool, AudioRoute)? {
+        if sliding { return (applied, slideAudio.muted, slideAudio.route) }
+        guard let v = Volume.level ?? (externalAudioDisplay != nil ? applied : nil) else { return nil }
+        return (v, Volume.isMuted, Volume.route)
+    }
+
     private func showHUD(_ a: EdgeAction) {
         guard Prefs.d.bool(forKey: Key.showHUD) else { return }
         let style = Prefs.d.string(forKey: Key.hudStyle)
         if style == "glassCapsule" || (style == "mac" && keyDriven == nil) {
             switch a {
             case .volume:
-                if let v = Volume.level ?? (externalAudioDisplay != nil ? applied : nil) {
-                    let muted = Volume.isMuted
-                    glassCapsule(for: Displays.screenUnderCursor).show(symbol: muted ? "speaker.slash.fill" : Volume.route.symbol,
+                if let (v, muted, route) = volumeForHUD() {
+                    glassCapsule(for: Displays.screenUnderCursor).show(symbol: muted ? "speaker.slash.fill" : route.symbol,
                                                                        level: muted ? 0 : Double(v), on: Displays.screenUnderCursor)
                     return
                 }
@@ -812,8 +863,7 @@ final class EdgeController {
         if Prefs.d.string(forKey: Key.hudStyle) == "glass" {
             switch a {
             case .volume:
-                if let v = Volume.level ?? (externalAudioDisplay != nil ? applied : nil) {
-                    let muted = Volume.isMuted
+                if let (v, muted, _) = volumeForHUD() {
                     module(for: Displays.screenUnderCursor).show(title: "Sound", low: muted ? "speaker.slash.fill" : "speaker.fill",
                                                                  high: "speaker.wave.3.fill", level: Double(v), dimmed: muted,
                                                                  on: Displays.screenUnderCursor)

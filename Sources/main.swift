@@ -283,6 +283,50 @@ if args.contains("--selftest") {
 } else if let i = args.firstIndex(of: "--render-previews"), i + 1 < args.count {
     Previews.run(to: args[i + 1])
     exit(0)
+} else if args.contains("--bench-volume") {
+    // Times one slide frame's worth of volume work (writes the current level back, so nothing changes).
+    let cur = Volume.level ?? 0.5
+    func time(_ label: String, _ body: () -> Void) {
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        for _ in 0..<200 { body() }
+        let ms = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6 / 200
+        print(String(format: "%@: %.3f ms per frame", label, ms))
+    }
+    print("output:", Volume.deviceName, Volume.route)
+    time("set") { _ = Volume.set(cur) }
+    var k = 0
+    time("set, changing level") { k += 1; _ = Volume.set(cur + (k % 2 == 0 ? 0.01 : -0.01)) }
+    _ = Volume.set(cur)
+    time("set + pop-up reads") { _ = Volume.set(cur); _ = Volume.level; _ = Volume.isMuted; _ = Volume.route }
+    // A one-second slide at 120 frames a second, old way and new way:
+    // how long the touch thread is held up per frame, and when the last level lands.
+    func slide(_ label: String, _ apply: (Float) -> Void, settle: () -> Void) {
+        var worst = 0.0, total = 0.0
+        let start = DispatchTime.now().uptimeNanoseconds
+        for i in 0..<120 {
+            let f0 = DispatchTime.now().uptimeNanoseconds
+            apply(cur + (i % 2 == 0 ? 0.01 : -0.01) * Float(i % 5) / 4)
+            let ms = Double(DispatchTime.now().uptimeNanoseconds - f0) / 1e6
+            worst = max(worst, ms); total += ms
+            let next = start + UInt64(i + 1) * 8_333_333
+            let now = DispatchTime.now().uptimeNanoseconds
+            if next > now { usleep(UInt32((next - now) / 1000)) }
+        }
+        let late0 = DispatchTime.now().uptimeNanoseconds
+        settle()
+        print(String(format: "%@: touch thread %.2f ms a frame (worst %.1f), %.0f ms over a 1 s slide, last level lands %.1f ms after the finger stops",
+                     label, total / 120, worst, Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6 - 1000,
+                     Double(DispatchTime.now().uptimeNanoseconds - late0) / 1e6))
+    }
+    slide("old", { _ = Volume.set($0); _ = Volume.level; _ = Volume.isMuted; _ = Volume.route }, settle: {})
+    let q = DispatchQueue(label: "bench", qos: .userInteractive)
+    let lock = NSLock(); var pending: Float?
+    slide("new", { v in
+        lock.lock(); let idle = pending == nil; pending = v; lock.unlock()
+        if idle { q.async { lock.lock(); let t = pending; pending = nil; lock.unlock(); if let t { _ = Volume.set(t) } } }
+    }, settle: { q.sync {} })
+    _ = Volume.set(cur)
+    exit(0)
 } else if args.contains("--probe-media") {
     // What the seek edge would drive now (app names only, never titles).
     print("playing:", AudioActivity.playingBundles())

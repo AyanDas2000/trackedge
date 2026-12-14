@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.5
+
+- Volume no longer lags or jitters while music or video plays. Each volume change used to wait on macOS's audio service on the same thread that reads your finger; with sound playing that took about 7.7 ms of every 8.3 ms trackpad frame. Changes now go out in the background, latest level first, so the slide stays with your finger (0.01 ms a frame).
+- Fewer accidental slides while typing:
+  - a touch that lands while you're typing stays ignored until it lifts, however long it rests;
+  - a palm-sized contact never starts a slide (a thumb still can);
+  - a palm resting anywhere else on the trackpad blocks edge slides.
+
 ## 2.1.4
 
 - Every click sound is back: all 14 show as tiles in Settings › Feel, and picking one plays it. The Setup Guide now lets you choose one too.

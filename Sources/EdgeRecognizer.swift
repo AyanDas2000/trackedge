@@ -44,6 +44,9 @@ struct RecognizerConfig {
     var tapMaxMove: Float = 0.025
     var doubleTapGap: Double = 0.40
     var canActivate: () -> Bool = { true }
+    /// False while the person is typing: a touch that lands then is a palm or
+    /// a brush, and stays ignored until it lifts, however long it rests.
+    var canStart: () -> Bool = { true }
 
     /// Top and bottom bands are a little deeper: the pad is shorter than it is wide.
     var horizontalBandDepth: Float { edgeWidth * 1.4 }
@@ -68,6 +71,9 @@ final class EdgeRecognizer {
     private var touchMajor: Float = 0
     /// Contacts this large are a palm or thumb resting, never a tap.
     static let palmSize: Float = 2.4, palmMajor: Float = 21
+    /// Slides allow a little more than taps (a thumb sliding is fine), but a
+    /// palm-sized contact never starts one.
+    static let slidePalmSize: Float = palmSize * 1.25, slidePalmMajor: Float = palmMajor * 1.25
     /// Last tap sizes, for tuning (read by the controller's log).
     private(set) var lastTapSize: (Float, Float) = (0, 0)
 
@@ -118,11 +124,20 @@ final class EdgeRecognizer {
 
     func process(_ touches: [Touch], time: Double) -> [GestureEvent] {
         let down = touches.filter { $0.isTouching }
+        // Anything else on the pad, even a contact still landing or hovering
+        // (a resting palm often shows up that way), rules out an edge gesture.
+        let present = touches.filter { (1...4).contains($0.state) }
         var out: [GestureEvent] = []
 
         switch phase {
         case .idle:
-            if down.count == 1 {
+            if down.count == 1 && present.count > 1 {
+                phase = .rejected          // a palm or another finger is on the pad too
+                lastTap = nil
+            } else if down.count == 1 && !config.canStart() {
+                phase = .rejected          // landed while typing
+                lastTap = nil
+            } else if down.count == 1 {
                 let t = down[0]
                 touchSize = t.size; touchMajor = t.major
                 let candidates = zones(x: t.x, y: t.y).filter { config.enabled.contains($0) || config.tapEdges.contains($0) }
@@ -167,7 +182,7 @@ final class EdgeRecognizer {
                 phase = .idle
                 break
             }
-            guard down.count == 1, down[0].id == id else { phase = .rejected; lastTap = nil; break }
+            guard down.count == 1, down[0].id == id, present.count <= 1 else { phase = .rejected; lastTap = nil; break }
             let t = down[0]
             touchSize = max(touchSize, t.size); touchMajor = max(touchMajor, t.major)
             let dx = t.x - sx, dy = t.y - sy
@@ -189,7 +204,10 @@ final class EdgeRecognizer {
                 }
             }
             if let (edge, along) = activated {
-                if config.canActivate() {
+                if touchSize > Self.slidePalmSize || touchMajor > Self.slidePalmMajor {
+                    appLog(String(format: "slide refused: palm-sized contact (size %.2f major %.1f)", touchSize, touchMajor))
+                    phase = .rejected
+                } else if config.canActivate() {
                     phase = .active(edge: edge, id: id, lastAlong: along, startX: sx, startY: sy)
                     out.append(.began(edge, along))
                 } else {

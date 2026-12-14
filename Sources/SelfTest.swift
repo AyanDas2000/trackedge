@@ -115,6 +115,21 @@ enum SelfTest {
         keyed.canActivate = { false }
         check("activation key not held: no slide", began(run(path((0.97, 0.3), (0.97, 0.7), duration: 0.5), config: keyed)) == nil)
 
+        // Palms while typing (2.1.5).
+        var typing = RecognizerConfig()
+        typing.canStart = { false }
+        check("a touch that lands while typing never slides",
+              began(run(path((0.97, 0.3), (0.97, 0.7), duration: 0.5), config: typing)) == nil)
+        var palmSlide = path((0.97, 0.3), (0.97, 0.7), duration: 0.5)
+        for i in palmSlide.indices { for j in palmSlide[i].touches.indices { palmSlide[i].touches[j].size = 3.2; palmSlide[i].touches[j].major = 28 } }
+        check("a palm-sized contact never starts a slide", began(run(palmSlide)) == nil)
+        var thumbSlide = path((0.97, 0.3), (0.97, 0.7), duration: 0.5)
+        for i in thumbSlide.indices { for j in thumbSlide[i].touches.indices { thumbSlide[i].touches[j].size = 2.6; thumbSlide[i].touches[j].major = 22 } }
+        check("a thumb-sized contact still slides", began(run(thumbSlide)) == .right)
+        var hovering = path((0.97, 0.3), (0.97, 0.7), duration: 0.5)
+        for i in hovering.indices { hovering[i].touches.append(Touch(id: 50, x: 0.3, y: 0.1, state: 2)) }
+        check("a palm resting elsewhere on the pad blocks a slide", began(run(hovering)) == nil)
+
         var quarter = RecognizerConfig()
         quarter.sideExtent = .lowerQuarter
         check("bottom-quarter-only rejects a side slide starting high",
