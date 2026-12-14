@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.6
+
+- The volume and brightness pop-ups no longer go missing. If you slid again just as a pop-up was fading out, macOS could take it off screen while TrackEdge still thought it was showing, so later slides changed the level with nothing on screen. Pop-ups now come back in front whenever they're hidden, and a fade-out no longer removes one that was just shown again.
+
 ## 2.1.5
 
 - Volume no longer lags or jitters while music or video plays. Each volume change used to wait on macOS's audio service on the same thread that reads your finger; with sound playing that took about 7.7 ms of every 8.3 ms trackpad frame. Changes now go out in the background, latest level first, so the slide stays with your finger (0.01 ms a frame).

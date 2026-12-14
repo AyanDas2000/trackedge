@@ -283,6 +283,29 @@ if args.contains("--selftest") {
 } else if let i = args.firstIndex(of: "--render-previews"), i + 1 < args.count {
     Previews.run(to: args[i + 1])
     exit(0)
+} else if args.contains("--check-popups") {
+    // Re-shows a capsule in the middle of its fade-out, on every screen, and
+    // reports whether macOS still has it on screen afterwards.
+    NSApplication.shared.setActivationPolicy(.accessory)
+    func onScreen(_ w: NSWindow) -> Bool {
+        let l = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        return l.contains { ($0[kCGWindowNumber as String] as? Int) == w.windowNumber }
+    }
+    var results: [String] = []
+    var steps: [(Double, () -> Void)] = []
+    for screen in NSScreen.screens {
+        let c = MacCapsuleHUD(glass: true)
+        steps.append((0.2, { c.show(symbol: "speaker.wave.2.fill", level: 0.5, on: screen) }))
+        steps.append((1.5 + 0.30, { c.show(symbol: "speaker.wave.2.fill", level: 0.6, on: screen) }))   // 0.3 s into the fade
+        steps.append((0.3, { results.append("\(screen.localizedName): re-shown mid-fade, on screen = \(onScreen(c))") }))
+        steps.append((0.05, { c.orderOut(nil) }))
+    }
+    func run(_ i: Int) {
+        guard i < steps.count else { results.forEach { print($0) }; exit(0) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + steps[i].0) { steps[i].1(); run(i + 1) }
+    }
+    run(0)
+    NSApplication.shared.run()
 } else if args.contains("--bench-volume") {
     // Times one slide frame's worth of volume work (writes the current level back, so nothing changes).
     let cur = Volume.level ?? 0.5

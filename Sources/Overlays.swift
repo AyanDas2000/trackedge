@@ -51,6 +51,14 @@ class FloatingPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
+    /// A pop-up can be taken off screen while it still counts as visible: a
+    /// fade-out that finishes just as the next slide re-shows it, a Space or
+    /// display change. Then every later update would draw into a hidden
+    /// window. Put it back in front whenever the screen can't see it.
+    func ensureOnScreen() {
+        if !occlusionState.contains(.visible) { orderFrontRegardless() }
+    }
+
     /// The rounded glass body. Returns the view to put content in.
     /// Liquid Glass on macOS 26 and later; elsewhere a blur masked to the
     /// same rounded shape, so neither the corners nor the window shadow
@@ -154,6 +162,7 @@ class FloatingPanel: NSPanel {
         } else {
             setFrameOrigin(origin)
             alphaValue = 1
+            ensureOnScreen()
         }
     }
 
@@ -887,9 +896,13 @@ final class MacCapsuleHUD: FloatingPanel {
             NSAnimationContext.runAnimationGroup { $0.duration = 0.12; animator().alphaValue = 1 }
         } else {
             alphaValue = 1
+            ensureOnScreen()
         }
         let w = DispatchWorkItem { [weak self] in
-            NSAnimationContext.runAnimationGroup({ $0.duration = 0.35; self?.animator().alphaValue = 0 }) { self?.orderOut(nil) }
+            NSAnimationContext.runAnimationGroup({ $0.duration = 0.35; self?.animator().alphaValue = 0 }) {
+                // Shown again during the fade: stay up.
+                if let self, self.alphaValue < 0.01 { self.orderOut(nil) }
+            }
         }
         hideWork = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: w)
@@ -970,9 +983,13 @@ final class GlassModuleHUD: FloatingPanel {
             NSAnimationContext.runAnimationGroup { $0.duration = 0.12; animator().alphaValue = 1 }
         } else {
             alphaValue = 1
+            ensureOnScreen()
         }
         let w = DispatchWorkItem { [weak self] in
-            NSAnimationContext.runAnimationGroup({ $0.duration = 0.35; self?.animator().alphaValue = 0 }) { self?.orderOut(nil) }
+            NSAnimationContext.runAnimationGroup({ $0.duration = 0.35; self?.animator().alphaValue = 0 }) {
+                // Shown again during the fade: stay up.
+                if let self, self.alphaValue < 0.01 { self.orderOut(nil) }
+            }
         }
         hideWork = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: w)
