@@ -93,7 +93,7 @@ Any edge can take any job, or none. Speed, step size, click strength, pop-up sty
 
 ## Install
 
-1. **Download** `TrackEdge-2.1.0.dmg` from the [latest release](../../releases/latest).
+1. **Download** `TrackEdge.dmg` from the [latest release](../../releases/latest).
 2. **Open the DMG** and drag **TrackEdge** onto the **Applications** folder next to it.
 3. **Open TrackEdge** from Applications. The first time, macOS stops it (see below). After that, a short setup guide walks you through permissions and lets you try the edges.
 
