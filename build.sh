@@ -13,11 +13,17 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION=2.1.0
-BUILD_NUMBER=4
+VERSION=2.1.1
+BUILD_NUMBER=5
 MIN_MACOS=14.0
 MODE="${1:-}"
 
+# Builds live in build.noindex (Spotlight and Launchpad skip ".noindex"
+# folders), so a test build never shows up next to the installed app.
+# "build" is a link to it, so every build/... path still works.
+if [ -d build ] && [ ! -L build ]; then rm -rf build.noindex; mv build build.noindex; fi
+mkdir -p build.noindex
+[ -L build ] || ln -s build.noindex build
 APP=build/TrackEdge.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

@@ -1,3 +1,4 @@
+import ServiceManagement
 import AppKit
 import SwiftUI
 
@@ -33,6 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // Accessibility powers window switching, the switcher's scrolling,
         // the typing guard and the click filter. macOS's dialog is shown once
         // only; after that the menu and the Overview page offer the way in.
+        Install.closeOtherCopies()
+        Install.startFreshIfReinstalled()
         let firstRun = !Prefs.d.bool(forKey: Key.didFirstRun)
         if !AXIsProcessTrusted() {
             if !firstRun && !Prefs.d.bool(forKey: Key.axPrompted) {
@@ -246,4 +249,62 @@ if args.contains("--selftest") {
     app.delegate = delegate
     app.setActivationPolicy(.accessory)
     app.run()
+}
+
+
+/// Install housekeeping: one running copy, and a fresh start after a reinstall.
+enum Install {
+    /// Only one TrackEdge runs: a newer launch asks any other copy to quit.
+    static func closeOtherCopies() {
+        let me = ProcessInfo.processInfo.processIdentifier
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+        where app.processIdentifier != me { app.terminate() }
+    }
+
+    private static var bundleStamp: String {
+        let path = Bundle.main.bundlePath
+        let made = (try? FileManager.default.attributesOfItem(atPath: path)[.creationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        return "\(path)|\(Int(made))|\(version)"
+    }
+
+    /// macOS gives an app no say when it is dragged to the Trash, so its
+    /// settings would outlive it. Instead, when this copy is a reinstall
+    /// (the last copy that ran is gone, or the same version was put back in
+    /// its place), it starts from scratch and shows the Setup Guide. An
+    /// update (a newer version in the same place) keeps everything.
+    static func startFreshIfReinstalled() {
+        guard OnboardingModel.inApplications else { return }   // test builds leave settings alone
+        let now = bundleStamp
+        defer { Prefs.d.set(bundleStamp, forKey: "installStamp") }
+        guard let last = Prefs.d.string(forKey: "installStamp"), last != now else { return }
+        let old = last.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        let new = now.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        guard old.count == 3, new.count == 3 else { return }
+        let lastCopyGone = old[0] != new[0] && !FileManager.default.fileExists(atPath: old[0])
+        let samePlaceSameVersion = old[0] == new[0] && old[2] == new[2]
+        if lastCopyGone || samePlaceSameVersion { forgetEverything() }
+    }
+
+    /// Settings, login entry and log go; the next launch is a first launch.
+    static func forgetEverything() {
+        try? SMAppService.mainApp.unregister()
+        if let id = Bundle.main.bundleIdentifier { Prefs.d.removePersistentDomain(forName: id) }
+        try? FileManager.default.removeItem(atPath: NSHomeDirectory() + "/Library/Logs/TrackEdge.log")
+        appLog("fresh start: settings cleared")
+    }
+
+    /// Settings › About › Uninstall: clears everything and moves the app to the Trash.
+    static func uninstall() {
+        let alert = NSAlert()
+        alert.messageText = "Uninstall TrackEdge?"
+        alert.informativeText = "This removes its settings and its login item, moves the app to the Trash and quits. Permissions you gave it can be removed in System Settings › Privacy & Security."
+        alert.addButton(withTitle: "Uninstall")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        forgetEverything()
+        NSWorkspace.shared.recycle([Bundle.main.bundleURL]) { _, _ in
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+        }
+    }
 }

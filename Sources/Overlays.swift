@@ -1031,3 +1031,30 @@ final class FrostView: NSView {
         rim.stroke()
     }
 }
+
+
+// MARK: - Preview of the chosen level pop-up (Setup Guide and Settings)
+
+enum PopupPreview {
+    private static var capsules: [Bool: MacCapsuleHUD] = [:]
+    private static var module: GlassModuleHUD?
+    private static var classic: LevelHUD?
+
+    /// Shows the chosen pop-up style once, as a slide on the volume edge would.
+    static func show() {
+        let screen = NSScreen.main ?? NSScreen.screens[0]
+        let level = Double(Volume.level ?? 0.5)
+        switch Prefs.d.string(forKey: Key.hudStyle) ?? "glassCapsule" {
+        case "glass":
+            if module == nil { module = GlassModuleHUD() }
+            module?.show(title: "Sound", low: "speaker.fill", high: "speaker.wave.3.fill", level: level, on: screen)
+        case "trackedge":
+            if classic == nil { classic = LevelHUD() }
+            classic?.show(action: .volume, symbol: "speaker.wave.2.fill", title: "Volume", subtitle: "", value: Float(level), on: screen)
+        case let style:
+            let glass = style != "mac"
+            if capsules[glass] == nil { capsules[glass] = MacCapsuleHUD(glass: glass) }
+            capsules[glass]?.show(symbol: "speaker.wave.2.fill", level: level, on: screen)
+        }
+    }
+}

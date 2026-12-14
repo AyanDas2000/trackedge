@@ -12,6 +12,8 @@ final class OnboardingModel: ObservableObject {
     enum Step: Int, CaseIterable { case welcome, location, permissions, login, tryIt }
 
     @Published var step: Step = .welcome
+    /// Which way the last page turn went, so going back slides the other way.
+    @Published var forward = true
     @Published var axTrusted = AXIsProcessTrusted()
     @Published var screenRecording = CGPreflightScreenCaptureAccess()
     /// Automation state per app bundle: allowed, notAsked, denied, notRunning.
@@ -106,12 +108,12 @@ final class OnboardingModel: ObservableObject {
 
     func next() {
         let s = steps
-        if let i = s.firstIndex(of: step), i + 1 < s.count { withAnimation(.snappy) { step = s[i + 1] } }
+        if let i = s.firstIndex(of: step), i + 1 < s.count { forward = true; withAnimation(.snappy) { step = s[i + 1] } }
     }
 
     func back() {
         let s = steps
-        if let i = s.firstIndex(of: step), i > 0 { withAnimation(.snappy) { step = s[i - 1] } }
+        if let i = s.firstIndex(of: step), i > 0 { forward = false; withAnimation(.snappy) { step = s[i - 1] } }
     }
 
     /// Shows macOS's own Accessibility dialog and the list it points to.
@@ -187,11 +189,11 @@ struct OnboardingView: View {
                 case .tryIt: TryStep()
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .padding(.horizontal, 44)
             .padding(.top, 36)
-            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
-                                    removal: .move(edge: .leading).combined(with: .opacity)))
+            .transition(.asymmetric(insertion: .move(edge: model.forward ? .trailing : .leading).combined(with: .opacity),
+                                    removal: .move(edge: model.forward ? .leading : .trailing).combined(with: .opacity)))
             .id(model.step)
 
             Divider()
@@ -217,7 +219,8 @@ struct OnboardingView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
         }
-        .frame(width: 600, height: 560)
+        .frame(width: 620, height: 600)
+        .clipped()
         .onAppear { model.startWatching() }
         .onDisappear { model.stopWatching() }
     }
@@ -247,14 +250,15 @@ private struct WelcomeStep: View {
                 .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
             VStack(spacing: 6) {
                 Text("Welcome to TrackEdge").font(.system(size: 28, weight: .bold))
-                Text("The edges of your trackpad become controls.\nSlide one finger along an edge, the way you'd turn a dial.")
+                Text("The edges of your trackpad become controls. Slide one finger along an edge, the way you'd turn a dial.")
                     .multilineTextAlignment(.center).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 420)
             }
             VStack(alignment: .leading, spacing: 14) {
                 Feature(action: .volume, text: "Right edge: volume. Double-tap to mute.")
                 Feature(action: .brightness, text: "Left edge: brightness of the screen you're on.")
-                Feature(action: .backlight, text: "Top edge: keyboard light.")
-                Feature(action: .windows, text: "Bottom edge: flick back to your last window or tab.")
+                Feature(action: .backlight, text: "Top edge: keyboard light, or scrub a playing video.")
+                Feature(action: .windows, text: "Bottom edge: swipe to your last app or tab, slide for all of them.")
             }
             .padding(.top, 6)
             Spacer(minLength: 0)
@@ -268,7 +272,7 @@ private struct WelcomeStep: View {
             let t = Theme.colors(action)
             HStack(spacing: 12) {
                 Tile(symbol: action.symbol, colors: (Color(nsColor: t.0), Color(nsColor: t.1)), size: 30)
-                Text(text)
+                Text(text).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -320,13 +324,14 @@ private struct FlowChips: View {
     let targets: [(id: String, name: String)]
 
     var body: some View {
-        HStack(spacing: 6) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 118), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
             ForEach(targets, id: \.id) { t in
                 let st = model.automation[t.id] ?? .notRunning
                 Button {
                     if st == .denied { OnboardingModel.openPane("Privacy_Automation") } else { model.askAutomation(t.id) }
                 } label: {
                     Label(t.name, systemImage: st == .allowed ? "checkmark.circle.fill" : st == .denied ? "exclamationmark.circle" : "plus.circle")
+                        .lineLimit(1).fixedSize()
                 }
                 .controlSize(.small)
                 .disabled(st == .allowed)
@@ -426,18 +431,27 @@ private struct LoginStep: View {
                       title: "Lives in the menu bar",
                       text: "No Dock icon. Click the trackpad icon in the menu bar to pause everything, turn single edges off, or open Settings. ⌃⌥⌘T pauses from anywhere.")
             VStack(spacing: 0) {
-                Toggle("Open TrackEdge when I log in", isOn: Binding(get: { login.enabled }, set: { login.set($0) }))
+                HStack { Text("Open TrackEdge when I log in"); Spacer(); Toggle("", isOn: Binding(get: { login.enabled }, set: { login.set($0) })).labelsHidden() }
                     .padding(14)
                 Divider()
-                Toggle("Tick on the trackpad as levels change", isOn: $haptics).padding(14)
+                HStack { Text("Tick on the trackpad as levels change"); Spacer(); Toggle("", isOn: $haptics).labelsHidden() }.padding(14)
                 Divider()
-                Toggle("Play a soft click with each tick", isOn: $tickSound).padding(14)
+                HStack { Text("Play a soft click with each tick"); Spacer(); Toggle("", isOn: $tickSound).labelsHidden() }.padding(14)
                 Divider()
-                Picker("On-screen level", selection: $hudStyle) {
-                    Text("Glass capsule").tag("glassCapsule"); Text("Solid capsule").tag("mac"); Text("Control Center").tag("glass"); Text("Colourful").tag("trackedge")
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("On-screen level")
+                        Spacer()
+                        Button("Show it") { PopupPreview.show() }.controlSize(.small)
+                    }
+                    Picker("", selection: $hudStyle) {
+                        Text("Glass").tag("glassCapsule"); Text("Solid").tag("mac"); Text("Panel").tag("glass"); Text("Colourful").tag("trackedge")
+                    }
+                    .pickerStyle(.segmented).labelsHidden()
+                    Text("Each choice shows itself at the top of your screen.").font(.caption).foregroundStyle(.secondary)
                 }
-                .pickerStyle(.segmented)
                 .padding(14)
+                .onChange(of: hudStyle) { _, _ in PopupPreview.show() }
             }
             .toggleStyle(.switch)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.05)))

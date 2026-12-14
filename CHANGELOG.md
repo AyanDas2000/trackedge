@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.1
+
+- Reinstalling starts fresh: when the app is put back after being removed, its old settings are cleared and the Setup Guide opens. Updating to a newer version keeps your settings.
+- Settings › About › Uninstall TrackEdge… removes its settings and login item and moves the app to the Trash.
+- Only one copy runs at a time.
+- Setup Guide: going Back slides the other way; picking a pop-up style shows it on screen; app names in the permissions list no longer cut off; text wraps cleanly.
+
 ## 2.1.0 (2026-12-14)
 
 - Download as a DMG: open it and drag TrackEdge to Applications. The README is rewritten for people who use the app.

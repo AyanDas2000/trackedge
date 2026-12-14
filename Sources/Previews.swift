@@ -98,7 +98,7 @@ enum Previews {
         for step in OnboardingModel.Step.allCases {
             OnboardingModel.shared.step = step
             let host = NSHostingView(rootView: OnboardingView {})
-            let window = NSWindow(contentRect: NSRect(x: -4000, y: 0, width: 600, height: 560),
+            let window = NSWindow(contentRect: NSRect(x: -4000, y: 0, width: 620, height: 600),
                                   styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
             window.titlebarAppearsTransparent = true
             window.appearance = NSAppearance(named: look)

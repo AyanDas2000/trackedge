@@ -620,6 +620,7 @@ struct FeelPage: View {
                     Picker("Style", selection: $hudStyle) {
                         Text("Glass capsule").tag("glassCapsule"); Text("Solid capsule").tag("mac"); Text("Control Center").tag("glass"); Text("Colourful").tag("trackedge")
                     }.pickerStyle(.segmented)
+                    .onChange(of: hudStyle) { _, _ in PopupPreview.show() }
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Picker("Glass", selection: $glassLevel) {
@@ -739,6 +740,8 @@ struct AboutPage: View {
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             Button("Open the Setup Guide") { (NSApp.delegate as? AppDelegate)?.openOnboarding() }
                 .padding(.top, 8)
+            Button("Uninstall TrackEdge…") { Install.uninstall() }
+                .buttonStyle(.link).font(.callout).padding(.top, 4)
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
