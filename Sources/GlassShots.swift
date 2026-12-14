@@ -26,7 +26,11 @@ enum GlassShots {
         backdrop.level = .mainMenu
         backdrop.isOpaque = true
         let light = Previews.look == .aqua
-        if env["TE_BACKDROP"] == "white" {
+        if let path = env["TE_BACKDROP_IMAGE"], let img = NSImage(contentsOfFile: path) {
+            // TE_BACKDROP_IMAGE=/path: fill the backdrop with this image (aspect-fill).
+            backdrop.contentView = NSHostingView(rootView: Image(nsImage: img).resizable().scaledToFill()
+                .frame(width: screen.frame.width, height: screen.frame.height).clipped())
+        } else if env["TE_BACKDROP"] == "white" {
             backdrop.contentView = NSHostingView(rootView: Color.white)
         } else {
         backdrop.contentView = NSHostingView(rootView: ZStack {
