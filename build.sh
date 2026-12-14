@@ -106,5 +106,7 @@ case "$MODE" in
     hdiutil create -volname "TrackEdge $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
     rm -rf "$STAGE"
     shasum -a 256 "$DMG" | tee "$DMG.sha256"
+    # Unversioned copies, so releases/latest/download/TrackEdge.dmg (and .zip) always work.
+    cp "$DMG" dist/TrackEdge.dmg; cp "$ZIP" dist/TrackEdge.zip
     ;;
 esac
