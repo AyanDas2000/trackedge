@@ -617,15 +617,20 @@ final class EdgeController {
         if a == .brightness { value = max(value, Float(Prefs.d.integer(forKey: Key.brightnessMin)) / 100) }
         guard abs(value - applied) > 0.0005 else { return }
 
-        // Detents: every step, or every 10% when sliding smoothly; a firmer
-        // click when the level reaches either end.
-        // Smooth sliding: every 10%, but every 2.5% below 20%, where each
-        // change matters most (quiet volume, a dim screen).
+        // Detents: every step, or every 2.5% when sliding smoothly, so the
+        // whole slide is felt; a firmer click when the level reaches either end.
         func notch(_ v: Float) -> Int {
+            if let step = Prefs.step { return Int((v / step).rounded(.down)) }
+            return Int((v / 0.025).rounded(.down))
+        }
+        // The Mac's volume "pop" keeps the old, sparser spacing (every 10%,
+        // every 2.5% below 20%) so it doesn't chatter.
+        func soundNotch(_ v: Float) -> Int {
             if let step = Prefs.step { return Int((v / step).rounded(.down)) }
             return v < 0.2 ? Int((v / 0.025).rounded(.down)) : 8 + Int(((v - 0.2) / 0.1).rounded(.down))
         }
         let crossed = notch(value) != notch(applied)
+        let soundCrossed = soundNotch(value) != soundNotch(applied)
         let hitEnd = (value <= 0.0005 || value >= 0.9995) && value != applied
         let previous = applied
         applied = value
@@ -649,7 +654,7 @@ final class EdgeController {
             }
         }
         if hitEnd { haptic(.wall) } else if crossed && previous != value { haptic(.detent) }
-        if (crossed || hitEnd) && previous != value {
+        if (soundCrossed || hitEnd) && previous != value {
             if a == .volume, Prefs.d.bool(forKey: Key.feedbackSound) { SystemActions.playVolumeFeedback() }
         }
         if keyDriven == nil { showHUD(a) }
@@ -922,13 +927,13 @@ final class EdgeController {
     enum HapticKind { case engage, detent, wall, action }
     private var lastHapticUptime: TimeInterval = 0
 
-    /// One click on the trackpad. Detents are rate-limited so a fast slide
-    /// reads as a few crisp clicks rather than a buzz.
+    /// One click on the trackpad. Detents closer than 20 ms are skipped:
+    /// the motor can't separate them, and a fast slide still clicks ~50 times a second.
     func haptic(_ kind: HapticKind) {
         let feel = Prefs.d.bool(forKey: Key.haptics), sound = Prefs.d.bool(forKey: Key.tickSound)
         guard feel || sound else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        if kind == .detent && now - lastHapticUptime < 0.045 {
+        if kind == .detent && now - lastHapticUptime < 0.02 {
             if Prefs.d.bool(forKey: Key.allowSimulation) { simLog("haptic dropped \(kind) at \(applied)") }
             return
         }
@@ -945,12 +950,19 @@ final class EdgeController {
         let strength: Int32
         switch kind {
         // One strength for every tick in a gesture (the Settings slider);
-        // only the end stop is a notch firmer, so you know you've hit it.
-        case .engage, .detent: strength = base
+        // the end stop is a notch firmer, so you know you've hit it. At 100%
+        // every tick is the motor's firmest click (6), and the end stop
+        // becomes a double click instead.
+        case .engage, .detent: strength = base >= 5 ? 6 : base
         case .wall, .action: strength = min(6, base + 1)
         }
-        if !multitouch.tick(deviceKey: activeDevice, strength: strength) {
+        let device = activeDevice
+        if !multitouch.tick(deviceKey: device, strength: strength) {
             NSHapticFeedbackManager.defaultPerformer.perform(kind == .detent ? .alignment : .generic, performanceTime: .now)
+        } else if kind == .wall && base >= 5 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+                _ = self?.multitouch.tick(deviceKey: device, strength: 6)
+            }
         }
     }
 

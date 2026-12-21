@@ -177,7 +177,7 @@ enum Probe {
         Prefs.registerDefaults()   // read settings the way the running app does
         let base = Int32(max(1, min(6, Prefs.d.integer(forKey: Key.hapticStrength))))
         print("Haptic ticks:", Prefs.d.bool(forKey: Key.haptics) ? "on" : "off",
-              "strength \(base) (\(base * 20)%), end click \(min(6, base + 1))")
+              "strength \(base) (\(base * 20)%): ticks at \(base >= 5 ? 6 : base), end click \(min(6, base + 1))\(base >= 5 ? " (double)" : "")")
         if args.contains("--feel") {
             for s in [base, min(6, base + 1)] {
                 print("  motor click at \(s):", mt.tick(deviceKey: nil, strength: s) ? "ok" : "FAILED (would fall back to a fixed-strength click)")

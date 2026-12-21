@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.7
+
+- Slides are felt all the way through. In smooth mode the trackpad now clicks every 2.5% across the whole range (it used to be every 10% above 20%), and fast slides keep their clicks: ticks were dropped if they came within 45 ms of each other, now only within 20 ms.
+- At 100% haptic strength every tick uses the trackpad's firmest click. Ticks used to be one level softer than the end stop, which made them feel shallow; the end stop is now a double click, so you still know you've hit it.
+- The Mac's volume "pop" sound keeps its old, sparser spacing, so it doesn't chatter.
+
 ## 2.1.6
 
 - The volume and brightness pop-ups no longer go missing. If you slid again just as a pop-up was fading out, macOS could take it off screen while TrackEdge still thought it was showing, so later slides changed the level with nothing on screen. Pop-ups now come back in front whenever they're hidden, and a fade-out no longer removes one that was just shown again.
